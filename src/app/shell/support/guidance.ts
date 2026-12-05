@@ -11,6 +11,7 @@ export interface SupportNotice {
   /** Technical facts shown behind a disclosure and prefilled into a bug report. */
   readonly details: readonly string[]
   readonly links: readonly SupportLink[]
+  readonly canReload?: boolean
 }
 
 export interface SupportLink {
@@ -294,6 +295,7 @@ export function bootFailureNotice(env: SupportEnvironment, error: unknown): Supp
       'If it keeps happening, report the problem and include the details below.'
     ],
     details,
-    links: [requirementsLink(), issueLink(env, 'bug: app fails to start', details)]
+    links: [requirementsLink(), issueLink(env, 'bug: app fails to start', details)],
+    canReload: env.host === 'browser'
   }
 }

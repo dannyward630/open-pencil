@@ -1,6 +1,8 @@
-import { expect, test } from '#tests/e2e/fixtures'
+import { allowAppBoot, APP_BOOT_TIMEOUT_MS, expect, test } from '#tests/e2e/fixtures'
 
 test.describe('browser support gate', () => {
+  test.beforeEach(() => allowAppBoot())
+
   test('explains a missing baseline feature instead of booting into a blank window', async ({
     page
   }) => {
@@ -16,6 +18,7 @@ test.describe('browser support gate', () => {
       'A required browser feature is unavailable'
     )
     await expect(notice).toContainText('String.prototype.isWellFormed')
+    await expect(notice.getByRole('button', { name: 'Reload page' })).toHaveCount(0)
     await expect(notice.getByRole('link', { name: 'System requirements' })).toHaveAttribute(
       'href',
       'https://openpencil.dev/getting-started#system-requirements'
@@ -49,7 +52,12 @@ test.describe('browser support gate', () => {
     await page.goto('/')
 
     const notice = page.getByRole('alert')
-    await expect(notice.getByRole('heading', { level: 1 })).toHaveText("OpenPencil couldn't start")
+    await expect(notice.getByRole('heading', { level: 1 })).toHaveText(
+      "OpenPencil couldn't start",
+      {
+        timeout: APP_BOOT_TIMEOUT_MS
+      }
+    )
     await expect(notice).toContainText('Chrome 111')
     await notice.getByText('Details', { exact: true }).click()
     await expect(notice.locator('pre')).toContainText('history is unavailable')
@@ -69,8 +77,33 @@ test.describe('browser support gate', () => {
     await page.goto('/')
 
     const notice = page.getByRole('alert')
-    await expect(notice.getByRole('heading', { level: 1 })).toHaveText("OpenPencil couldn't start")
+    await expect(notice.getByRole('heading', { level: 1 })).toHaveText(
+      "OpenPencil couldn't start",
+      {
+        timeout: APP_BOOT_TIMEOUT_MS
+      }
+    )
     await notice.getByText('Details', { exact: true }).click()
     await expect(notice.locator('pre')).toContainText('getRandomValues is unavailable')
+  })
+
+  test('can reload the editor after its startup module failed to download', async ({ page }) => {
+    let unavailable = true
+    await page.route(/\/assets\/editor-[^/]+\.js$/, async (route) => {
+      if (unavailable) await route.abort('failed')
+      else await route.continue()
+    })
+
+    await page.goto('/?recent-files')
+    const notice = page.locator('#boot-notice')
+    await expect(notice).toBeVisible({ timeout: APP_BOOT_TIMEOUT_MS })
+
+    unavailable = false
+    await notice.getByRole('button', { name: 'Reload page' }).click()
+
+    await expect(page.getByTestId('recent-files-home')).toBeVisible({
+      timeout: APP_BOOT_TIMEOUT_MS
+    })
+    await expect(notice).toHaveCount(0)
   })
 })

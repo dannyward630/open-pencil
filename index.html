@@ -53,9 +53,18 @@
         margin-top: 8px;
         color: rgba(var(--loader-fg), 0.45);
       }
-      #boot-notice a {
+      #boot-notice a,
+      #boot-notice button {
         color: rgb(var(--loader-fg));
         text-underline-offset: 3px;
+      }
+      #boot-notice button {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        text-decoration: underline;
+        cursor: pointer;
       }
       #boot-notice details {
         margin-top: 16px;

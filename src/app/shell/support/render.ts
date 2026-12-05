@@ -57,8 +57,15 @@ export function renderSupportNotice(notice: SupportNotice, doc: Document = docum
   }
 
   const links = doc.createElement('nav')
+  if (notice.canReload) {
+    const reload = doc.createElement('button')
+    reload.type = 'button'
+    reload.textContent = 'Reload page'
+    reload.addEventListener('click', () => doc.defaultView?.location.reload())
+    links.append(reload)
+  }
   notice.links.forEach((link, index) => {
-    if (index > 0) links.append(doc.createTextNode(' · '))
+    if (notice.canReload || index > 0) links.append(doc.createTextNode(' · '))
     links.append(createLink(doc, link.label, link.url))
   })
   container.append(links)
