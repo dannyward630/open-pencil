@@ -33,6 +33,22 @@ describe('loadInstalledFace', () => {
     expect(inter && fontFaceName(inter)).toEqual({ family: 'Inter', style: 'SemiBold' })
   })
 
+  test('loads a variable face by the family name a fig save keeps', async () => {
+    const data = new Uint8Array(await readFile(FONT_FIXTURES.interVariable))
+    const faces = await readInstalledFaces(memoryFontReader(data), (face) => face.index)
+    // Model an installation that lists the face only under its suffixed family.
+    const unaliased = faces.map((face) => ({ ...face, aliases: [], listed: null }))
+    const loaded = await loadInstalledFace(unaliased, 'Inter', 'Bold', async (index) => ({
+      data,
+      index
+    }))
+    expect(loaded && fontFaceName(loaded)?.family).toBe('Inter Variable')
+    const undrawable = unaliased.map((face) => ({ ...face, drawable: false }))
+    await expect(
+      loadInstalledFace(undrawable, 'Inter', 'Bold', async () => null)
+    ).rejects.toBeInstanceOf(UnsupportedFontFormatError)
+  })
+
   test('loads nothing for a face not installed or a file gone since it was listed', async () => {
     const { faces } = await collectionFaces()
     expect(await loadInstalledFace(faces, 'Missing Sans', 'Regular', async () => null)).toBeNull()

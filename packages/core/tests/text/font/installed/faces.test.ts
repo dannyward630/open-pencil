@@ -136,6 +136,30 @@ describe('chooseInstalledFace by the family names a font gives', () => {
   })
 })
 
+describe('chooseInstalledFace for a saved variable family', () => {
+  const variable = installed({
+    family: 'Satoshi Variable',
+    style: 'Regular',
+    weightAxis: [300, 900]
+  })
+
+  test('finds a variable font when the saved family dropped the Variable suffix', () => {
+    expect(chooseInstalledFace([variable], 'Satoshi', 'Medium')?.family).toBe('Satoshi Variable')
+    expect(chooseInstalledFace([variable], 'Satoshi', 'Medium Italic')).toBeUndefined()
+  })
+
+  test('prefers the exact family over the suffixed family', () => {
+    const exact = installed({ family: 'Satoshi', style: 'Medium', weight: 500 })
+    expect(chooseInstalledFace([variable, exact], 'Satoshi', 'Medium')?.family).toBe('Satoshi')
+  })
+
+  test('does not substitute other suffixes or a static face', () => {
+    const optical = installed({ family: 'Satoshi 9pt', style: 'Medium', weight: 500 })
+    const staticFace = installed({ family: 'Satoshi Variable', style: 'Medium', weight: 500 })
+    expect(chooseInstalledFace([optical, staticFace], 'Satoshi', 'Medium')).toBeUndefined()
+  })
+})
+
 describe('chooseInstalledFace with listed family names', () => {
   /** Segoe UI as Windows installs it: faces beyond regular and bold name legacy families. */
   const SEGOE = [

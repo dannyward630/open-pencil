@@ -234,11 +234,24 @@ function familyNames(family: string): string[] {
 }
 
 /**
+ * A .fig can save a variable family's name without its suffix. Match only that exact
+ * suffix and an actual weight-variable face, not another named family or optical size.
+ */
+function variableFamilyFaces<Face extends InstalledFaceTraits>(
+  faces: readonly Face[],
+  family: string
+): Face[] {
+  const variable = `${family} Variable`
+  return faces.filter((face) => face.weightAxis !== null && isFamily(face.family, variable))
+}
+
+/**
  * The installed face for a family and style, the closest by `installedFaceRank`, in the order
  * the faces are given. Faces whose font names the family come first, then those whose font gives
  * it as another name, as macOS names SF `.SF NS`. A family listed apart, such as "Segoe UI
  * Semibold", finds its faces by the names they are listed under, its style among them
- * ("Regular"). Names compare without case or spaces.
+ * ("Regular"). As a last resort try the version with a Variable suffix. Names compare without
+ * case or spaces.
  */
 export function chooseInstalledFace<Face extends InstalledFaceTraits>(
   faces: readonly Face[],
@@ -253,7 +266,7 @@ export function chooseInstalledFace<Face extends InstalledFaceTraits>(
       closestFace(listed, style, listedNames)
     if (found) return found
   }
-  return undefined
+  return closestFace(variableFamilyFaces(faces, family), style, ownNames)
 }
 
 /** Whether `family` is installed only in faces whose outlines the renderer cannot draw. */
@@ -265,7 +278,8 @@ export function hasOnlyUndrawableFaces(
     const { own, aliased, listed } = familyFaces(faces, name)
     return [...own, ...aliased, ...listed]
   })
-  return listed.length > 0 && listed.every((face) => !face.drawable)
+  const matching = [...listed, ...variableFamilyFaces(faces, family)]
+  return matching.length > 0 && matching.every((face) => !face.drawable)
 }
 
 /**
