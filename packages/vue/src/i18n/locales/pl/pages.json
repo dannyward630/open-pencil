@@ -2,6 +2,8 @@
   "newPage": "Nowa strona",
   "rename": "Zmień nazwę",
   "delete": "Usuń",
+  "deletePageTitle": "Usunąć stronę „{name}”?",
+  "deletePageDescription": "Wszystkie warstwy i obszary robocze na tej stronie zostaną usunięte.",
   "pageName": "Strona {number}",
   "pages": "Strony",
   "goToPage": "Przejdź do strony…",

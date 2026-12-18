@@ -128,6 +128,28 @@ test('delete current page switches to adjacent', async () => {
   expect(pagesAfter.some((p) => p.id === currentId)).toBe(true)
 })
 
+test('sidebar page deletion waits for confirmation', async () => {
+  await addPageButton().click()
+  const pagesBefore = await getPages()
+  const target = pageRows().last()
+  const dialog = editor.page.getByRole('alertdialog')
+
+  await target.click({ button: 'right' })
+  await editor.page.getByTestId('pages-context-delete').click()
+  await expect(dialog).toBeVisible()
+  expect(await getPages()).toEqual(pagesBefore)
+
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(await getPages()).toEqual(pagesBefore)
+
+  await target.click({ button: 'right' })
+  await editor.page.getByTestId('pages-context-delete').click()
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  await expect(pageRows()).toHaveCount(pagesBefore.length - 1)
+  expect(await getPages()).toEqual(pagesBefore.slice(0, -1))
+})
+
 test('rename page via store', async () => {
   const currentId = await getCurrentPageId()
 

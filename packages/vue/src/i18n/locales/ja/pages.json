@@ -2,6 +2,8 @@
   "newPage": "新しいページ",
   "rename": "名前を変更",
   "delete": "削除",
+  "deletePageTitle": "ページ「{name}」を削除しますか？",
+  "deletePageDescription": "このページのすべてのレイヤーとアートボードが削除されます。",
   "pageName": "ページ {number}",
   "pages": "ページ",
   "goToPage": "ページへ移動…",

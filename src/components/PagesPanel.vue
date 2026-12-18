@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ContextMenuContent, ContextMenuItem, ContextMenuPortal } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, ref, type ComponentPublicInstance } from 'vue'
+import { computed, ref, shallowRef, type ComponentPublicInstance } from 'vue'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { useInlineRename } from '@open-pencil/vue/editor/inline-rename'
@@ -17,10 +17,12 @@ import PageRenameRow from '@/components/pages/PageRenameRow.vue'
 import PagePresenceHover from '@/components/presence/PagePresenceHover.vue'
 import PresenceMarkers from '@/components/presence/PresenceMarkers.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import AppConfirmationDialog from '@/components/ui/dialog/AppConfirmationDialog.vue'
 import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
 import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
+import { useHeldContent } from '@/components/ui/overlay/held'
 import pageListTheme from '@/theme/page-list'
 
 type PageItem = Pick<SceneNode, 'id' | 'name' | 'childIds'>
@@ -42,6 +44,26 @@ const pageListStyles = tv(pageListTheme)
 const baseStyles = pageListStyles()
 
 const storeRef = useActiveEditorStoreRef()
+const deleteOpen = ref(false)
+const deleteTarget = shallowRef<{ page: PageItem; store: typeof storeRef.value } | null>(null)
+const deleteName = useHeldContent(() => deleteTarget.value?.page.name ?? '', deleteOpen)
+
+function updateDeleteOpen(open: boolean) {
+  deleteOpen.value = open
+  if (!open) deleteTarget.value = null
+}
+
+function requestDelete(page: PageItem) {
+  if (!storeRef.value) return
+  deleteTarget.value = { page, store: storeRef.value }
+  deleteOpen.value = true
+}
+
+function confirmDelete(pages: readonly PageItem[], deletePage: PageActions['delete']) {
+  const target = deleteTarget.value
+  if (!target || target.store !== storeRef.value || pages.length <= 1) return
+  if (pages.some((page) => page.id === target.page.id)) deletePage(target.page.id)
+}
 /** Who works on each page: people in the room and active agents. */
 const pagePresence = computed(() =>
   storeRef.value ? presenceByPage(storeRef.value) : new Map<string, never[]>()
@@ -180,7 +202,7 @@ function setupPageRowRef(
                     data-test-id="pages-context-delete"
                     :class="menuCls.item"
                     :disabled="pages.length <= 1"
-                    @select="actions.delete(pg.id)"
+                    @select="requestDelete(pg)"
                   >
                     <icon-lucide-trash-2 :class="menuCls.icon" />
                     <span>{{ pageMessages.delete }}</span>
@@ -192,5 +214,14 @@ function setupPageRowRef(
         </div>
       </div>
     </div>
+    <AppConfirmationDialog
+      :open="deleteOpen"
+      @update:open="updateDeleteOpen"
+      :heading="pageMessages.deletePageTitle({ name: deleteName })"
+      :description="pageMessages.deletePageDescription"
+      :confirm-label="pageMessages.delete"
+      tone="danger"
+      @confirm="confirmDelete(pages, actions.delete)"
+    />
   </PageListRoot>
 </template>

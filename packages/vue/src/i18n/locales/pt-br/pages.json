@@ -2,6 +2,8 @@
   "newPage": "Nova página",
   "rename": "Renomear",
   "delete": "Excluir",
+  "deletePageTitle": "Excluir a página “{name}”?",
+  "deletePageDescription": "Todas as camadas e pranchetas desta página serão removidas.",
   "pageName": "Página {number}",
   "pages": "Páginas",
   "goToPage": "Ir para a página…",

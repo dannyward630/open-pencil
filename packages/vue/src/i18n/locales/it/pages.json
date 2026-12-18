@@ -2,6 +2,8 @@
   "newPage": "Nuova pagina",
   "rename": "Rinomina",
   "delete": "Elimina",
+  "deletePageTitle": "Eliminare la pagina «{name}»?",
+  "deletePageDescription": "Tutti i livelli e le tavole da disegno di questa pagina verranno rimossi.",
   "pageName": "Pagina {number}",
   "pages": "Pagine",
   "goToPage": "Vai alla pagina…",

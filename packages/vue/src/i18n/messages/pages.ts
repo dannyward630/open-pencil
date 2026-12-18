@@ -4,6 +4,8 @@ export const pageMessageDefaults = {
   newPage: 'New page',
   rename: 'Rename',
   delete: 'Delete',
+  deletePageTitle: params('Delete page "{name}"?'),
+  deletePageDescription: 'All layers and boards on this page will be removed.',
   pageName: params('Page {number}'),
   pages: 'Pages',
   goToPage: 'Go to page…',

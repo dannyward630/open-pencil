@@ -2,6 +2,8 @@
   "newPage": "Nouvelle page",
   "rename": "Renommer",
   "delete": "Supprimer",
+  "deletePageTitle": "Supprimer la page « {name} » ?",
+  "deletePageDescription": "Tous les calques et plans de travail de cette page seront supprimés.",
   "pageName": "Page {number}",
   "pages": "Pages",
   "goToPage": "Aller à la page…",

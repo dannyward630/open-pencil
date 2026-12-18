@@ -2,6 +2,8 @@
   "newPage": "Neue Seite",
   "rename": "Umbenennen",
   "delete": "Löschen",
+  "deletePageTitle": "Seite „{name}“ löschen?",
+  "deletePageDescription": "Alle Ebenen und Zeichenflächen auf dieser Seite werden entfernt.",
   "pageName": "Seite {number}",
   "pages": "Seiten",
   "goToPage": "Zu Seite wechseln…",

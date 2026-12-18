@@ -2,6 +2,8 @@
   "newPage": "صفحة جديدة",
   "rename": "إعادة تسمية",
   "delete": "حذف",
+  "deletePageTitle": "حذف الصفحة «{name}»؟",
+  "deletePageDescription": "ستُحذف جميع الطبقات واللوحات في هذه الصفحة.",
   "pageName": "الصفحة {number}",
   "pages": "الصفحات",
   "goToPage": "الانتقال إلى صفحة…",
