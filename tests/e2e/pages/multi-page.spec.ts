@@ -128,28 +128,6 @@ test('delete current page switches to adjacent', async () => {
   expect(pagesAfter.some((p) => p.id === currentId)).toBe(true)
 })
 
-test('sidebar page deletion waits for confirmation', async () => {
-  await addPageButton().click()
-  const pagesBefore = await getPages()
-  const target = pageRows().last()
-  const dialog = editor.page.getByRole('alertdialog')
-
-  await target.click({ button: 'right' })
-  await editor.page.getByTestId('pages-context-delete').click()
-  await expect(dialog).toBeVisible()
-  expect(await getPages()).toEqual(pagesBefore)
-
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(dialog).not.toBeVisible()
-  expect(await getPages()).toEqual(pagesBefore)
-
-  await target.click({ button: 'right' })
-  await editor.page.getByTestId('pages-context-delete').click()
-  await dialog.getByRole('button', { name: 'Delete' }).click()
-  await expect(pageRows()).toHaveCount(pagesBefore.length - 1)
-  expect(await getPages()).toEqual(pagesBefore.slice(0, -1))
-})
-
 test('rename page via store', async () => {
   const currentId = await getCurrentPageId()
 
@@ -251,21 +229,29 @@ test('page context menu renames a page in a focused field', async () => {
   editor.canvas.assertNoErrors()
 })
 
-test('page context menu deletes a page', async () => {
+test('page context menu waits for confirmation before deleting a page', async () => {
   await addPageButton().click()
   await addPageButton().click()
   await editor.canvas.waitForRender()
 
   const before = await getPages()
-  const deletedId = before[1].id
+  const target = pageRows().nth(1)
+  const dialog = editor.page.getByRole('alertdialog')
 
-  await pageRows().nth(1).click({ button: 'right' })
+  await target.click({ button: 'right' })
   await editor.page.getByTestId('pages-context-delete').click()
-  await editor.canvas.waitForRender()
+  await expect(dialog).toBeVisible()
+  expect(await getPages()).toEqual(before)
 
-  const after = await getPages()
-  expect(after).toHaveLength(before.length - 1)
-  expect(after.some((page) => page.id === deletedId)).toBe(false)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(await getPages()).toEqual(before)
+
+  await target.click({ button: 'right' })
+  await editor.page.getByTestId('pages-context-delete').click()
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  await expect(pageRows()).toHaveCount(before.length - 1)
+  expect(await getPages()).toEqual(before.filter((page) => page.id !== before[1].id))
 
   editor.canvas.assertNoErrors()
 })
