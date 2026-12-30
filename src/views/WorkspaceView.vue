@@ -90,16 +90,7 @@ const { workspaceFor, include: warmWorkspaces } = useWarmWorkspaces(() =>
 watch(
   () => shown.value?.tab.store,
   (store) => {
-    if (!store) return
-    setActiveEditorStore(store)
-    void store.resumeDeferredPagePresentation()
-  }
-)
-// Another preparation can finish after the tab comes forward.
-watch(
-  () => Boolean(shown.value?.tab.store?.state.preparation),
-  (busy) => {
-    if (!busy) void shown.value?.tab.store.resumeDeferredPagePresentation()
+    if (store) setActiveEditorStore(store)
   }
 )
 const router = useRouter()
@@ -245,10 +236,7 @@ function stripWebLinkParams(): void {
 /** The action both link handlers take; see `focusNodesByName`. */
 async function selectNodeByName(document: FocusStore, name: string): Promise<boolean> {
   // A search the user overtook by switching pages is not a missing layer.
-  return (
-    (await focusNodesByName(document, name, () => shown.value?.tab.store === document)) !==
-    'missing'
-  )
+  return (await focusNodesByName(document, name)) !== 'missing'
 }
 
 async function openPendingAssociatedFiles(): Promise<void> {
