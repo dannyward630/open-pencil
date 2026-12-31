@@ -56,6 +56,9 @@ export type TileView = 'current' | 'previous' | 'latest' | 'unedited'
 /** Why tiles are drawn again: what they show changed, or an image they show got sharper. */
 export type InvalidationReason = 'change' | 'refinement'
 
+/** Bounds left by a layer drop their cached images so they cannot stand in for the new view. */
+export type BoundsInvalidationReason = InvalidationReason | 'retired'
+
 /** The tile as `view` draws it, or null when the view has no image of it. */
 export function tileInView(tile: CachedTile, view: TileView): CachedTile | null {
   if (view === 'current') return tile.outdated ? null : tile
@@ -474,13 +477,14 @@ export class TileImageCache {
    * Marks the page's tiles under `bounds` outdated and the rest current. An outdated tile is
    * rendered again as urgently as a missing one, but keeps drawing until its replacement lands;
    * dropping it would show the page's background there meanwhile, a flicker where a large layer
-   * changes, such as a spec whose text starts or stops being edited.
+   * changes, such as a spec whose text starts or stops being edited. A retired footprint
+   * drops the tile at every level so even a fallback cannot draw pixels that moved away.
    */
   invalidateBounds(
     pageId: string,
     bounds: TileWorldBounds,
     contentGeneration: number,
-    reason: InvalidationReason = 'change'
+    reason: BoundsInvalidationReason = 'change'
   ): number {
     if (this.changesShown) {
       this.changesShown = false
@@ -506,9 +510,13 @@ export class TileImageCache {
         if (!entry.outdated) entry.contentGeneration = contentGeneration
         continue
       }
-      entry.contentGeneration = contentGeneration - 1
-      entry.refining = reason === 'refinement' && (!entry.outdated || entry.refining === true)
-      entry.outdated = true
+      if (reason === 'retired') {
+        this.entries.delete(tileKeyString(entry.key))
+      } else {
+        entry.contentGeneration = contentGeneration - 1
+        entry.refining = reason === 'refinement' && (!entry.outdated || entry.refining === true)
+        entry.outdated = true
+      }
       invalidated++
     }
     return invalidated

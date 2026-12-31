@@ -11,7 +11,7 @@ import {
 } from '#core/canvas/renderer/chunks'
 
 import type { AwaitingTiles } from './awaiting'
-import type { InvalidationReason, TileImageCache } from './cache'
+import type { BoundsInvalidationReason, InvalidationReason, TileImageCache } from './cache'
 import type { TileWorldBounds } from './geometry'
 
 /** Structural changes a frame applies one subtree at a time; more rebuild the whole page. */
@@ -54,7 +54,7 @@ function invalidateTiles(
   page: PageTiles,
   bounds: TileWorldBounds,
   contentGeneration: number,
-  reason: InvalidationReason = 'change'
+  reason: BoundsInvalidationReason = 'change'
 ) {
   for (const area of [bounds, ...page.index.backdropsReaching(bounds)]) {
     page.tileCache.invalidateBounds(page.pageId, area, contentGeneration, reason)
@@ -84,10 +84,25 @@ export function applyInvalidations(
     const after = invalidation.layerOnly
       ? compact([subtreeBounds(graph, invalidation.nodeId)])
       : index.getChunksDependingOnNode(invalidation.nodeId)
-    for (const bounds of [...before, ...after]) {
+    const retired =
+      invalidation.reason === 'change' &&
+      (before.length !== after.length || before.some((bounds, i) => !sameBounds(bounds, after[i])))
+    for (const bounds of before) {
+      invalidateTiles(page, bounds, contentGeneration, retired ? 'retired' : invalidation.reason)
+    }
+    for (const bounds of after) {
       invalidateTiles(page, bounds, contentGeneration, invalidation.reason)
     }
   }
+}
+
+function sameBounds(left: TileWorldBounds, right: TileWorldBounds): boolean {
+  return (
+    left.minX === right.minX &&
+    left.minY === right.minY &&
+    left.maxX === right.maxX &&
+    left.maxY === right.maxY
+  )
 }
 
 /**
@@ -116,13 +131,18 @@ export function applyStructureChanges(
     if (rebuiltIds.has(nodeId)) continue
     rebuiltIds.add(nodeId)
     const node = graph.getNode(nodeId)
+    const hadLayer = index.hasChunksDependingOnNode(nodeId)
     let changed: ChunkChange | null = null
     if (node) changed = rebuildLayer(graph, index, pageId, node)
     else if (parentId) changed = index.pruneUnder(graph, pageId, parentId)
     if (!changed) return false
     reordered ||= changed.reordered === true
     for (const chunk of changed.removed) pictureCache.forget(chunk.id)
-    for (const chunk of changed.removed) invalidateTiles(page, chunk, contentGeneration)
+    // A new layer can use the old view while its tiles draw. An existing layer may have
+    // left pixels in the chunks that used to own it, so those cannot serve as stand-ins.
+    for (const chunk of changed.removed) {
+      invalidateTiles(page, chunk, contentGeneration, hadLayer ? 'retired' : 'change')
+    }
     for (const chunk of changed.added) invalidateTiles(page, chunk, contentGeneration)
   }
   if (reordered) index.renumber(graph, pageId)

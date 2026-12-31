@@ -198,6 +198,55 @@ describe('a large change, as an agent places one', () => {
     }
   })
 
+  test.each(['move', 'reparent'])(
+    'a zoom never brings back pixels from the old position after %s',
+    (change) => {
+      const { graph, surface, renderer, pageId } = createGridScene(ck)
+      const clock = steppedClock()
+      const controller = new TiledSceneController({ now: clock.now })
+      const destination = graph.createNode('FRAME', pageId, {
+        x: 920,
+        width: 1280,
+        height: 800
+      })
+      const layer = graph.createNode('RECTANGLE', pageId, {
+        x: 1080,
+        y: 420,
+        width: 160,
+        height: 160,
+        fills: color(1, 0, 0)
+      })
+      try {
+        renderUntilSettled(controller, { renderer, graph })
+        expect(isRed(pixelAt(ck, surface, 1160, 500))).toBe(true)
+
+        if (change === 'move') {
+          graph.updateNode(layer.id, { x: 2000 })
+          controller.invalidateNode(layer.id, graph)
+        } else {
+          graph.insertChildAt(layer.id, destination.id, 0)
+          controller.invalidateStructure(layer.id, destination.id)
+          controller.invalidateStructure(layer.id, pageId)
+        }
+        clock.step = 10
+        renderer.zoom = 0.5
+        renderer.navigationPhase = 'zoom'
+        surface.getCanvas().clear(ck.WHITE)
+        const first = controller.renderFrame(renderer, surface.getCanvas(), graph, 2, 1)
+
+        expect(first.pending).toBe(true)
+        expect(isRed(pixelAt(ck, surface, 580, 250))).toBe(false)
+        renderer.navigationPhase = 'idle'
+        clock.step = 0
+        renderFramesWhile(controller, { renderer, graph }, 30, (frame) => frame.pending, 2, 1)
+        expect(isRed(pixelAt(ck, surface, 1040, 250))).toBe(true)
+      } finally {
+        controller.destroy()
+        renderer.destroy()
+      }
+    }
+  )
+
   test('a second change holds the page with the first one, edges included', () => {
     const { graph, surface, renderer, pageId } = createGridScene(ck)
     const clock = steppedClock()
