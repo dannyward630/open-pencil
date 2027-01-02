@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { createEditor } from '@open-pencil/core'
+import { PlacementDestinationError, type createEditor } from '@open-pencil/core'
 import { renderTree } from '@open-pencil/core/design-jsx'
 import { readSpecMarkdown } from '@open-pencil/core/specs'
 import { Component, ComponentSet, property, Text } from '@open-pencil/design-jsx'
@@ -26,6 +26,122 @@ async function recorded(editor: ReturnType<typeof createEditor>, specId: string)
   }
   return editor.graph.getChildren(specId).map((layer) => readSpecBlock(layer)?.source)
 }
+
+test('a placed spec fails when another edit removes its destination as blocks are queued', async () => {
+  const editor = openTestEditor()
+  const graph = editor.graph
+  const frame = graph.createNode('FRAME', editor.state.currentPageId)
+  const destination = editor.capturePlacementDestination(frame.id)
+  const off = graph.onNodeEvents({
+    created: (node) => {
+      if (node.type === 'SPEC') graph.runOutsideEdits(() => graph.deleteNode(frame.id))
+    }
+  })
+  try {
+    await expect(
+      editor.placeSpecMarkdown(destination, { x: 0, y: 0 }, '# Title', { name: 'Placed spec' })
+    ).rejects.toBeInstanceOf(PlacementDestinationError)
+    expect(graph.getNode(frame.id)).toBeUndefined()
+    expect(editor.undo.canUndo).toBe(false)
+  } finally {
+    off()
+  }
+})
+
+test.each([false, true])(
+  'a refused spec placement keeps a destination moved while it drew (outside edit: %s)',
+  async (outside) => {
+    const editor = openTestEditor()
+    const graph = editor.graph
+    const first = editor.state.currentPageId
+    const second = graph.addPage('Second').id
+    const frame = graph.createNode('FRAME', first)
+    const destination = editor.capturePlacementDestination(frame.id)
+    const off = graph.onNodeEvents({
+      created: (node) => {
+        if (node.type !== 'TEXT' || graph.getNode(node.parentId ?? '')?.type !== 'SPEC') return
+        const move = () => graph.reparentNode(frame.id, second)
+        if (outside) graph.runOutsideEdits(move)
+        else move()
+      }
+    })
+    try {
+      await expect(
+        editor.placeSpecMarkdown(destination, { x: 0, y: 0 }, '# Title', { name: 'Placed spec' })
+      ).rejects.toBeInstanceOf(PlacementDestinationError)
+      expect(graph.getNode(frame.id)?.parentId).toBe(second)
+      expect(graph.getChildren(frame.id)).toEqual([])
+      expect(editor.undo.canUndo).toBe(false)
+    } finally {
+      off()
+    }
+  }
+)
+
+test('a refused placement leaves a concurrent move as its own undo step', async () => {
+  const editor = openTestEditor()
+  const graph = editor.graph
+  const first = editor.state.currentPageId
+  const second = graph.addPage('Second').id
+  const frame = graph.createNode('FRAME', first, { x: 15, y: 25 })
+  const destination = editor.capturePlacementDestination(frame.id)
+  const off = graph.onNodeEvents({
+    created: (node) => {
+      if (node.type !== 'TEXT' || graph.getNode(node.parentId ?? '')?.type !== 'SPEC') return
+      graph.reparentNode(frame.id, second)
+      editor.commitMoveWithReparent(new Map([[frame.id, { x: 15, y: 25, parentId: first }]]))
+    }
+  })
+  try {
+    await expect(
+      editor.placeSpecMarkdown(destination, { x: 0, y: 0 }, '# Title')
+    ).rejects.toBeInstanceOf(PlacementDestinationError)
+    expect(graph.getNode(frame.id)?.parentId).toBe(second)
+    expect(graph.getChildren(frame.id)).toEqual([])
+    expect(editor.undo.peekUndo()?.label).toBe('Move')
+    editor.undo.undo()
+    expect(graph.getNode(frame.id)?.parentId).toBe(first)
+    expect(graph.getChildren(frame.id)).toEqual([])
+    editor.undo.redo()
+    expect(graph.getNode(frame.id)?.parentId).toBe(second)
+    expect(graph.getChildren(frame.id)).toEqual([])
+  } finally {
+    off()
+  }
+})
+
+test.each([false, true])(
+  'a placed spec leaves a layer moved into it while it drew to the document (refused: %s)',
+  async (refused) => {
+    const editor = openTestEditor()
+    const graph = editor.graph
+    const page = editor.state.currentPageId
+    const other = graph.createNode('RECTANGLE', page)
+    const frame = graph.createNode('FRAME', page)
+    const destination = editor.capturePlacementDestination(frame.id)
+    let specId = ''
+    const off = graph.onNodeEvents({
+      created: (node) => {
+        if (node.type === 'SPEC') specId = node.id
+        if (node.type !== 'TEXT' || node.parentId !== specId) return
+        graph.runOutsideEdits(() => {
+          graph.reparentNode(other.id, specId)
+          if (refused) graph.reparentNode(frame.id, graph.addPage('Second').id)
+        })
+      }
+    })
+    const placing = editor.placeSpecMarkdown(destination, { x: 0, y: 0 }, '# Title')
+    if (refused) await expect(placing).rejects.toBeInstanceOf(PlacementDestinationError)
+    else {
+      await placing
+      expect(graph.getNode(other.id)?.parentId).toBe(specId)
+      editor.undo.undo()
+    }
+    off()
+    expect(graph.getNode(specId)).toBeUndefined()
+    expect(graph.getNode(other.id)).toBeDefined()
+  }
+)
 
 describe('a spec block records the Markdown Comark writes from its text', () => {
   test('after its text changes, and back after an undo', async () => {

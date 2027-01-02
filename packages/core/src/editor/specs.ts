@@ -4,9 +4,15 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { isDesignSystemSpec, readSpecBlock, withDesignSystem } from '@open-pencil/scene-graph/specs'
 
+import {
+  assertPlacementDestination,
+  PlacementDestinationError,
+  showsPlacementDestination,
+  type PlacementDestination
+} from '#core/editor/clipboard/paste/destination'
 import { layerEditRefusal } from '#core/editor/read-only'
 import type { EditorContext } from '#core/editor/types'
-import { pushCreatedSubtreesUndo } from '#core/editor/undo'
+import { discardDuplicates, pushCreatedSubtreesUndo } from '#core/editor/undo'
 import { resolveEditorProfile } from '#core/editor/views'
 import { designSpecMarkdown } from '#core/io/formats/design-md/live'
 import {
@@ -219,12 +225,31 @@ export function createSpecActions(
     ctx.requestRender()
   }
 
+  /** Validate the captured placement and remember the selection before drawing any blocks. */
+  function startSpecPlacement(
+    graph: SceneGraph,
+    parentId: string,
+    destination?: PlacementDestination
+  ) {
+    assertStillEditable(graph)
+    if (destination) assertPlacementDestination(ctx, destination)
+    // The frame may have been deleted while Comark read the Markdown.
+    if (!graph.getNode(parentId)) throw new PlacementDestinationError()
+    const pageId = destination?.pageId ?? ctx.state.currentPageId
+    const previousSelection = new Set(
+      destination && !showsPlacementDestination(ctx, destination)
+        ? destination.selection
+        : ctx.state.selectedIds
+    )
+    return { pageId, previousSelection }
+  }
+
   /**
    * Places a spec of `markdown` with its top-left at `position`, in `parentId`'s coordinates,
    * named `name`, as one undo step, and selects it: what dropping a Markdown file does.
    */
   async function placeSpecMarkdown(
-    parentId: string,
+    parent: string | PlacementDestination,
     position: Vector,
     markdown: string,
     { name, designSystem = false }: PlacedSpec = {}
@@ -232,34 +257,66 @@ export function createSpecActions(
     // Comark reads the Markdown before the edit opens, so nothing the person does meanwhile
     // joins its step.
     const graph = ctx.graph
+    const destination = typeof parent === 'string' ? undefined : parent
+    const parentId = typeof parent === 'string' ? parent : parent.parentId
     assertSpecMarkdownLength(markdown)
     // A DESIGN.md spec keeps its tokens in its front matter.
     const blocks = await parseSpecBlocks(
       designSystem ? await designSpecMarkdown(graph, markdown, name ?? 'Design') : markdown
     )
-    assertStillEditable(graph)
-    const spec = await recordEditAsync(
-      ctx,
-      { label: 'Place spec', selection: 'restore' },
-      async () => {
-        // The frame it was placed in may have been deleted while Comark read the Markdown.
-        if (!graph.getNode(parentId)) throw new Error('The layer the spec was placed in is gone')
-        const created = createSpecNode(graph, parentId, {
-          x: Math.round(position.x),
-          y: Math.round(position.y),
-          ...(name ? { name } : {})
-        })
-        if (designSystem)
-          graph.updateNode(created.id, { pluginData: withDesignSystem(created, true) })
-        await queueSpecBlocks(graph, created.id, blocks)
-        assertStillEditable(graph)
-        ctx.runLayoutForNode(created.id)
-        ctx.setSelectedIds(new Set([created.id]))
-        return created
+    const { pageId, previousSelection } = startSpecPlacement(graph, parentId, destination)
+    // Blocks can await fonts. Record and roll back only this subtree so a frame moved in the
+    // meantime keeps its new location and the move keeps its own undo step.
+    const close = ctx.undo.openEdit()
+    const existing = new Set(graph.nodes.keys())
+    /** What the placement drew, without layers someone moved into the spec meanwhile. */
+    const drawnIn = (specId: string) =>
+      new Set(
+        [specId, ...graph.flattenTree(specId).map(({ node }) => node.id)].filter(
+          (id) => !existing.has(id)
+        )
+      )
+    let spec: SceneNode | undefined
+    let placed = false
+    try {
+      spec = createSpecNode(graph, parentId, {
+        x: Math.round(position.x),
+        y: Math.round(position.y),
+        ...(name ? { name } : {})
+      })
+      if (designSystem) graph.updateNode(spec.id, { pluginData: withDesignSystem(spec, true) })
+      await queueSpecBlocks(graph, spec.id, blocks)
+      assertStillEditable(graph)
+      if (destination) assertPlacementDestination(ctx, destination)
+      if (graph.getNode(spec.id)?.parentId !== parentId) throw new PlacementDestinationError()
+      ctx.runLayoutForNode(spec.id)
+      pushCreatedSubtreesUndo(
+        ctx,
+        'Place spec',
+        [spec.id],
+        previousSelection,
+        undefined,
+        drawnIn(spec.id),
+        destination?.rootId,
+        {
+          ownStep: true,
+          pageId
+        }
+      )
+      placed = true
+      if (!destination || showsPlacementDestination(ctx, destination)) {
+        ctx.setSelectedIds(new Set([spec.id]))
       }
-    )
-    ctx.requestRender()
-    return spec
+      ctx.requestRender()
+      return spec
+    } finally {
+      try {
+        if (!placed && spec) discardDuplicates(graph, [spec.id], drawnIn(spec.id))
+      } finally {
+        close()
+        if (!placed) ctx.undo.discardEdit()
+      }
+    }
   }
 
   /**

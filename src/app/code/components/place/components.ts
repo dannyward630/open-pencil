@@ -23,18 +23,19 @@ import { freePlace } from '@/app/code/components/place/free'
 import { renderedLayers } from '@/app/code/components/render'
 
 /**
- * Places a component file on the current page as a code instance, its top-left corner at
- * `point`, drawn as it renders without props; the instance's id.
+ * Places a component file on a page, the current one by default, as a code instance, its top-left
+ * corner at `point`, drawn as it renders without props; the instance's id.
  */
 export async function placeCodeComponent(
   editor: Editor,
   file: { name: string; source: string },
-  point: Vector
+  point: Vector,
+  { graph, pageId }: Pick<Placement, 'graph' | 'pageId'> = placementAt(editor, point)
 ): Promise<string> {
   const framework = codeComponentFramework(file.name)
   if (!framework) throw new Error(`${file.name} is not a Vue or React component file`)
   const component = { framework, filename: file.name, source: file.source, props: {} }
-  const placement = placementAt(editor, point)
+  const placement: Placement = { graph, pageId, point, fit: 'corner' }
   assertEditable(editor)
   const [id] = await placeRendered(editor, placement, [await renderComponent(component)])
   return id

@@ -6,9 +6,10 @@ import type { EditorContext, EditorState, Tool } from '#core/editor/types'
 import type { ShownHandles } from '#core/vector/handle-selection'
 
 import { replayAtomicChange } from './atomic-layout'
-import { isEmptyDocumentChange, type DocumentChange, type SelectionChange } from './document-change'
+import { isEmptyDocumentChange, type DocumentChange } from './document-change'
 import { mergeDocumentChanges } from './merge'
 import { restoreDocumentChange } from './restore'
+import type { SelectionChange } from './selection'
 import { retainedSize } from './size'
 
 /** What one edit did to the document, and what undo and redo select. */
@@ -177,7 +178,8 @@ function mergeSelections(previous: SelectionChange, next: SelectionChange): Sele
   if (typeof previous === 'string' || typeof next === 'string') {
     return previous === next ? previous : null
   }
-  return { before: previous.before, after: next.after }
+  if (previous.canvasRootId !== next.canvasRootId) return null
+  return { ...previous, after: next.after }
 }
 
 /** A step of one document change. */
