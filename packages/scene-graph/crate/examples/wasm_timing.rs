@@ -58,6 +58,8 @@ static ALLOCATOR: Counting = Counting;
 #[link(wasm_import_module = "host")]
 unsafe extern "C" {
     fn now() -> f64;
+    /// Takes a piece of the packed layers, which the host copies before it returns.
+    fn take(piece: *const u8, length: usize);
     /// Takes a step's name and value, the bytes in use, and the most there were.
     fn report(name: *const u8, length: usize, value: f64, live: f64, peak: f64);
 }
@@ -74,6 +76,11 @@ impl Host for Browser {
         let bytes = |count: &AtomicUsize| f64::from(u32::try_from(count.load(Relaxed)).unwrap());
         // SAFETY: the host reads the name before it returns.
         unsafe { report(name.as_ptr(), name.len(), value, bytes(&LIVE), bytes(&PEAK)) }
+    }
+
+    fn take(&self, piece: &[u8]) {
+        // SAFETY: the host copies the piece before it returns.
+        unsafe { take(piece.as_ptr(), piece.len()) }
     }
 }
 
@@ -94,12 +101,22 @@ pub unsafe extern "C" fn run(
     page: usize,
     check: bool,
     keep: bool,
+    packed: usize,
 ) {
     // SAFETY: as the caller promises.
     let file = unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(pointer, length)) };
     let document = Browser.timed("open", || Document::open(&file).unwrap());
     drop(file);
-    steps::read(&Browser, &document, Options { page, check, keep });
+    steps::read(
+        &Browser,
+        &document,
+        Options {
+            page,
+            check,
+            keep,
+            packed,
+        },
+    );
     drop(document);
     Browser.report("freed", 0.0);
 }
