@@ -92,6 +92,36 @@ async function sharedRoom(room: 'full' | 'roomy', count = 2) {
 }
 
 describe('collaboration relay room limit', () => {
+  test('passes nothing on from an editor it turned away, whose socket is still closing', async () => {
+    const { relay: hub } = startTestRelay({ maximumRoomBytes: 4_096 })
+    const bob = await join(hub)
+    // Alice's socket stays open after the relay closes it, as one does until its peer answers.
+    const closes: number[] = []
+    const alice = await join({
+      ...hub,
+      connect: (socket) => hub.connect({ ...socket, close: (code) => closes.push(code) })
+    })
+    const offline = new Y.Doc()
+    offline.getText('t').insert(0, Array.from({ length: 2_000 }, (_, index) => index).join(' '))
+    // Alice answers the relay and Bob before she hears that her edits do not fit.
+    for (const target of [RELAY_SERVER_PEER, bob.peerId() ?? '']) {
+      alice.send({
+        type: 'message',
+        namespace: COLLAB_ACTIONS.syncReply,
+        target,
+        payload: encodeSyncReply(offline, Y.encodeStateVector(new Y.Doc()))
+      })
+    }
+    expect(closes).toEqual([RELAY_CLOSE.messageTooLarge])
+    expect(bob.messages(COLLAB_ACTIONS.syncReply)).toEqual([])
+    // Her socket's close still takes her out of the room.
+    alice.connection.closed()
+    expect(
+      bob.frames.some((frame) => frame.type === 'leave' && frame.peerId === alice.peerId())
+    ).toBe(true)
+    await hub.close()
+  })
+
   test('turns away an editor whose update would grow the room past its limit', async () => {
     const { relay: hub } = startTestRelay({ maximumRoomBytes: 4_096 })
     const alice = await join(hub)

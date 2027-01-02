@@ -86,13 +86,19 @@ export function sendAll(sockets: Iterable<RelaySocket>, frame: RelayServerFrame)
   for (const socket of sockets) for (const message of messages) socket.send(message)
 }
 
-/** Whether a room message carries a document update the room applies. */
-export const updatesDocument = (namespace: string) =>
-  namespace === COLLAB_ACTIONS.yjsUpdate || namespace === COLLAB_ACTIONS.syncReply
+/**
+ * Whether a room message carries a document update the room applies. An editor's sync reply to
+ * another peer does not: everyone in a room sends a newcomer the whole document, and the room has
+ * all of it already, from their edits and from what the relay asked each for as they joined.
+ */
+export function updatesDocument(namespace: string, target: string | null): boolean {
+  if (namespace === COLLAB_ACTIONS.yjsUpdate) return true
+  return namespace === COLLAB_ACTIONS.syncReply && (target === null || target === RELAY_SERVER_PEER)
+}
 
 /** Whether handling a message reads or writes the room's document. */
 export function needsDocument(namespace: string, target: string | null): boolean {
-  if (updatesDocument(namespace)) return true
+  if (updatesDocument(namespace, target)) return true
   return target === RELAY_SERVER_PEER && namespace === COLLAB_ACTIONS.syncStep1
 }
 

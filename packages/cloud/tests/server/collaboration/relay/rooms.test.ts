@@ -23,6 +23,7 @@ import * as Y from 'yjs'
 import {
   COLLAB_ACTIONS,
   decodeRoomUpdate,
+  encodeSyncReply,
   MAX_COLLAB_MESSAGE_BYTES,
   RELAY_SERVER_PEER
 } from '@open-pencil/collab'
@@ -104,6 +105,47 @@ describe('collaboration relay rooms', () => {
       [COLLAB_ACTIONS.yjsUpdate, ''],
       [COLLAB_ACTIONS.syncReply, author.getText('t').toJSON()]
     ])
+    await hub.close()
+  })
+
+  test('passes an editor’s whole document to a newcomer without taking it into the room again', async () => {
+    const { relay: hub, store } = startTestRelay()
+    const author = new Y.Doc()
+    author.getText('t').insert(0, 'long ago '.repeat(40))
+    const alice = await join(hub)
+    alice.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.yjsUpdate,
+      target: null,
+      payload: Y.encodeStateAsUpdateV2(author)
+    })
+    const saved = () => store.load({ documentId, roomEpoch: 0 })
+    await until(async () => (await saved()).sequence === 1)
+
+    const bob = await join(hub)
+    alice.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.syncReply,
+      target: bob.peerId() ?? '',
+      payload: encodeSyncReply(author, Y.encodeStateVector(new Y.Doc()))
+    })
+    const [reply] = bob.messages(COLLAB_ACTIONS.syncReply)
+    expect(reply?.from).toBe(alice.peerId() ?? '')
+    expect(textOfSyncReply(reply?.payload ?? new Uint8Array())).toBe(author.getText('t').toJSON())
+
+    // What Bob brings from offline answers the relay's own request, so the room takes it.
+    const offline = new Y.Doc()
+    offline.getText('t').insert(0, 'offline')
+    bob.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.syncReply,
+      target: RELAY_SERVER_PEER,
+      payload: encodeSyncReply(offline, Y.encodeStateVector(new Y.Doc()))
+    })
+    await until(async () => (await saved()).sequence === 2)
+    const { updates } = await saved()
+    expect(updates).toHaveLength(2)
+    expect(updates[1]?.byteLength).toBeLessThan(100)
     await hub.close()
   })
 

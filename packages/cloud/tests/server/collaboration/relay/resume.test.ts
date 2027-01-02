@@ -116,6 +116,16 @@ describe('resuming collaboration peers', () => {
     expect(resumedBob.messages(COLLAB_ACTIONS.awareness)[0]?.from).toBe(aliceState.peerId)
     expect(loads).toBe(0)
 
+    // Passing an editor's answer on to another peer loads nothing either.
+    resumedAlice.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.syncReply,
+      target: bobState.peerId,
+      payload: new Uint8Array([1])
+    })
+    expect(resumedBob.messages(COLLAB_ACTIONS.syncReply)).toHaveLength(1)
+    expect(loads).toBe(0)
+
     // Asking the relay for the document loads it, and it holds what was saved before.
     resumedBob.send({
       type: 'message',
@@ -123,10 +133,10 @@ describe('resuming collaboration peers', () => {
       target: RELAY_SERVER_PEER,
       payload: Y.encodeStateVector(new Y.Doc())
     })
-    await until(() => resumedBob.messages(COLLAB_ACTIONS.syncReply).length > 0)
+    await until(() => resumedBob.messages(COLLAB_ACTIONS.syncReply).length > 1)
     expect(loads).toBe(1)
     expect(
-      textOfSyncReply(resumedBob.messages(COLLAB_ACTIONS.syncReply)[0]?.payload ?? new Uint8Array())
+      textOfSyncReply(resumedBob.messages(COLLAB_ACTIONS.syncReply)[1]?.payload ?? new Uint8Array())
     ).toBe('kept')
     await woken.close()
     await first.close()
