@@ -40,6 +40,8 @@
         // Run by name: `attw` in the package checks, and `runner: 'local'` in wdio.conf.ts.
         "@arethetypeswrong/cli",
         "@wdio/local-runner",
+        // Named by `contentMappers` in tsconfig.vue.json and packages/vue/tsconfig.json.
+        "@vue/content-mapper",
         // Imported by the exported components that browser tests serve from the repository
         // (tests/helpers/dom-css/components/app.ts).
         "motion",
@@ -63,6 +65,8 @@
         "tests/**/worker.ts"
       ],
       "ignoreDependencies": [
+        // Named by `contentMappers` in its tsconfigs.
+        "@vue/content-mapper",
         // `cloudflare:*` modules, which the Workers runtime provides, and their types.
         "cloudflare",
         "@cloudflare/workers-types",
@@ -111,10 +115,6 @@
     "packages/mcp": {
       // Core reaches them at run time, and the commands' bundle leaves them out (tsdown.config.ts).
       "ignoreDependencies": ["@open-pencil/canvaskit", "@open-pencil/taffy", "harfbuzzjs"]
-    },
-    "tools/checks/vue-types": {
-      // Named by `contentMappers` in its tsconfigs.
-      "ignoreDependencies": ["@vue/content-mapper"]
     },
     "tools/generate/kits": {
       "entry": ["src/**/*.{ts,tsx,vue}"],

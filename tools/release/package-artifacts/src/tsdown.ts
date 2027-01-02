@@ -15,6 +15,16 @@ const CHUNKS_BY_SOURCE = {
   }
 }
 
+/**
+ * Declarations from TypeScript 7 (`@typescript/native`, since the workspace's `typescript` is 6 for
+ * the tools that need its JavaScript API). It runs the content mappers a tsconfig names, so Vue
+ * components are declared by `@vue/content-mapper` as `bun run check:vue` reads them.
+ */
+export const TYPESCRIPT_7_DECLARATIONS = {
+  generator: 'tsgo',
+  tsgo: { runExternalCode: true, moduleUrl: import.meta.resolve('@typescript/native') }
+} satisfies Exclude<UserConfig['dts'], boolean | undefined>
+
 type Deps = NonNullable<UserConfig['deps']>
 
 /** Output options in their object form, which the preset merges into its own. */
@@ -51,7 +61,7 @@ export function libraryConfig({
   return {
     platform: 'neutral',
     format: ['esm'],
-    dts: true,
+    dts: TYPESCRIPT_7_DECLARATIONS,
     sourcemap: true,
     hash: false,
     clean: true,

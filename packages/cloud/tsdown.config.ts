@@ -1,10 +1,13 @@
 import { defineConfig } from 'tsdown'
 import vue from 'unplugin-vue/rolldown'
 
+import { TYPESCRIPT_7_DECLARATIONS } from '@open-pencil/package-artifacts-tools/tsdown'
+
 const shared = {
   format: ['esm'] as const,
-  // The emails are Vue single-file components, compiled here and declared through vue-tsc.
-  dts: { tsc: { vue: true } },
+  // The emails are Vue single-file components, compiled here and declared through the content
+  // mapper the tsconfig names.
+  dts: TYPESCRIPT_7_DECLARATIONS,
   plugins: [vue()],
   sourcemap: true,
   hash: false,
@@ -46,6 +49,7 @@ export default defineConfig([
     // What a Cloudflare Worker imports, so Wrangler bundles compiled code and no `.vue` files.
     name: 'cloudflare',
     entry: { 'runtime-cloudflare': './src/runtime/cloudflare/index.ts' },
+    tsconfig: './src/runtime/cloudflare/tsconfig.json',
     platform: 'neutral',
     clean: false
   },

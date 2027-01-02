@@ -5,6 +5,8 @@ import { defineConfig } from 'tsdown'
 import raw from 'unplugin-raw/rolldown'
 import vue from 'unplugin-vue/rolldown'
 
+import { TYPESCRIPT_7_DECLARATIONS } from '@open-pencil/package-artifacts-tools/tsdown'
+
 const require = createRequire(import.meta.url)
 
 const packageJSON = JSON.parse(
@@ -153,7 +155,7 @@ export default defineConfig({
   platform: 'browser',
   format: ['esm'],
   dts: {
-    tsc: { vue: true },
+    ...TYPESCRIPT_7_DECLARATIONS,
     sourcemap: true
   },
   sourcemap: true,

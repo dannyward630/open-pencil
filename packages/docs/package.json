@@ -28,7 +28,7 @@
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitepress": "^2.0.0-alpha.19",
     "vitepress-plugin-llms": "1.12.2",
-    "vue": "^3.5.47",
+    "vue": "^3.5.49",
     "vue-component-meta": "^3.3.10"
   },
   "dependencies": {
