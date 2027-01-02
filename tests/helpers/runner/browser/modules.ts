@@ -28,6 +28,7 @@ const SOURCES = import.meta.glob([
   '/src/app/settings/dialog.ts',
   '/src/app/settings/preferences/apply.ts',
   '/src/app/shell/commands/focused.ts',
+  '/src/app/shell/menu/editor.ts',
   '/src/app/shell/theme.ts',
   '/src/app/storage/local-store/idb.ts',
   '/src/app/tabs/index.ts',

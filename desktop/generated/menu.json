@@ -137,14 +137,12 @@
       {
         "id": "edit.undo",
         "label": "Undo",
-        "accelerator": "CmdOrCtrl+Z",
-        "feature": "document"
+        "accelerator": "CmdOrCtrl+Z"
       },
       {
         "id": "edit.redo",
         "label": "Redo",
-        "accelerator": "CmdOrCtrl+Shift+Z",
-        "feature": "document"
+        "accelerator": "CmdOrCtrl+Shift+Z"
       },
       {
         "type": "separator"
@@ -237,8 +235,7 @@
       {
         "id": "selection.selectAll",
         "label": "Select All",
-        "accelerator": "CmdOrCtrl+A",
-        "feature": "document"
+        "accelerator": "CmdOrCtrl+A"
       },
       {
         "id": "selection.selectInverse",

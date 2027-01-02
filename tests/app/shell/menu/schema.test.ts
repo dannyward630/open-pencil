@@ -145,15 +145,17 @@ describe('APP_MENU_SCHEMA', () => {
 
     expect([...shown.keys()]).toEqual(['File', 'Edit', 'View', 'Help'])
     expect(shown.get('File')).toEqual(expect.arrayContaining(['new', 'open', 'settings']))
-    expect(shown.get('Edit')).toEqual(expect.arrayContaining(['copy', 'cut', 'paste']))
-    const shownAnywhere = [...shown.values()].flat()
-    for (const id of [
-      'save',
-      'export-selection',
+    // What the search field does too; the desktop menu gives it these keys.
+    expect(shown.get('Edit')).toEqual([
       'edit.undo',
-      'selection.selectAll',
-      'view.zoomFit'
-    ]) {
+      'edit.redo',
+      'copy',
+      'cut',
+      'paste',
+      'selection.selectAll'
+    ])
+    const shownAnywhere = [...shown.values()].flat()
+    for (const id of ['save', 'export-selection', 'selection.selectInverse', 'view.zoomFit']) {
       expect(shownAnywhere).not.toContain(id)
     }
   })
