@@ -1,0 +1,1 @@
+- Links to a layer select it in the document they opened when another tab comes to the front, and no longer stall when that layer is on another page.

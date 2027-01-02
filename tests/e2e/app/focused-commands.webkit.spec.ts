@@ -1,6 +1,7 @@
 import type { EditorCommandId } from '@open-pencil/vue/editor/commands'
 
 import type { runFocusedCommand } from '@/app/shell/commands/focused'
+import type { watchNativeMenuDisabled } from '@/app/shell/menu/editor'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
@@ -8,6 +9,7 @@ import { pageModule } from '#tests/helpers/runner/browser/handle'
 const editor = useEditorSetup()
 
 type FocusedCommands = { runFocusedCommand: typeof runFocusedCommand }
+type EditorMenu = { watchNativeMenuDisabled: typeof watchNativeMenuDisabled }
 
 /** Runs a command as the native menu does, and returns the commands that reached the editor. */
 async function runAsNativeMenu(id: EditorCommandId): Promise<string[]> {
@@ -127,4 +129,42 @@ test('a page field keeps its edits while a canvas text edit stays open', async (
   expect(await runAsNativeMenu('selection.duplicate')).toEqual([])
   expect(await runAsNativeMenu('edit.undo')).toEqual([])
   await expect(field).toHaveValue('')
+})
+
+test('the native menu enables what a focused text field does itself, whatever the canvas holds', async () => {
+  const menuModule = await pageModule<EditorMenu>(editor.page, '/src/app/shell/menu/editor.ts')
+  // The disabled items the desktop app was last told, with no command available on the canvas.
+  const disabled = await menuModule.evaluateHandle((menu) => {
+    const told: { ids: string[] } = { ids: [] }
+    Reflect.set(window, '__TAURI_INTERNALS__', {
+      invoke: async (_command: string, { ids }: { ids: string[] }) => {
+        told.ids = ids
+      }
+    })
+    const unavailable = new Proxy(Object.create(null), {
+      get: (_target, id) => ({ id, enabled: { value: false } })
+    })
+    menu.watchNativeMenuDisabled(unavailable)
+    return told
+  })
+  const edits = ['edit.undo', 'edit.redo', 'selection.selectAll']
+  const disabledEdits = () =>
+    disabled.evaluate(({ ids }, edits) => edits.filter((id) => ids.includes(id)), edits)
+
+  try {
+    expect(await disabledEdits()).toEqual(edits)
+    const field = await focusTextField('Search')
+    await expect.poll(disabledEdits).toEqual([])
+    expect(await disabled.evaluate(({ ids }) => ids)).toContain('selection.selectInverse')
+    await field.blur()
+    await expect.poll(disabledEdits).toEqual(edits)
+
+    await field.focus()
+    await expect.poll(disabledEdits).toEqual([])
+    await field.evaluate((input) => input.remove())
+    await expect.poll(disabledEdits).toEqual(edits)
+  } finally {
+    await editor.page.evaluate(() => Reflect.deleteProperty(window, '__TAURI_INTERNALS__'))
+    await disabled.dispose()
+  }
 })

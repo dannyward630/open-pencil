@@ -9,6 +9,7 @@ import {
   copyLayerId,
   instanceLayerSource,
   instanceScope,
+  isClaimablePluginData,
   isInstanceLayerId,
   parseInstanceLayerId,
   setLayerOverride
@@ -17,6 +18,7 @@ import {
   assignmentOverrideField,
   bindingOverrideField,
   interactionOverrideField,
+  pluginDataOverrideField,
   variableModeOverrideField
 } from '@open-pencil/scene-graph/instances/overrides'
 import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
@@ -27,9 +29,11 @@ import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
 import { nodeChangeToLayer } from '../node-change'
 import { readGeneratedFrame } from '../node-change/generated/codecs'
+import type { SavedGrid } from '../node-change/grid/read'
 import { isLinkChange } from '../node-change/interactions/merge'
 import { readInteractionChange, savedInteractions } from '../node-change/interactions/read'
 import { modeledEffectIndexes } from '../node-change/paint'
+import { extractPluginData } from '../node-change/plugin-data'
 import { numericVariableBindingScales } from '../node-change/variable/bindings'
 import { effectBindingScales, effectVariableBinding } from '../node-change/variable/effects'
 import { variableModeLayer } from '../node-change/variable/maps'
@@ -165,6 +169,8 @@ function scaleInheritedOutlines(
 /** What an occurrence tree needs beyond the graph it is written into. */
 export interface MaterializeInstanceOptions {
   blobs?: Uint8Array[]
+  /** The grid the tree is placed in, when its parent is one. */
+  parentGrid?: SavedGrid
   /** Graph ids for occurrences a component definition already materialized. */
   sourceChildren?: ReadonlyMap<InstanceOccurrence, SourceChild>
   /** Nodes to update in place rather than create, keyed by occurrence. */
@@ -205,13 +211,14 @@ export function materializeInstance(
     sourceChildren = new Map(),
     existingNodes = new Map(),
     recordId,
-    motion
+    motion,
+    parentGrid
   } = options
   if (!graph.getNode(parentId)) throw new Error('Missing materialization parent')
   const prepared = new Map<InstanceOccurrence, ReturnType<typeof nodeChangeToLayer>>()
-  const validate = (current: InstanceOccurrence): void => {
+  const validate = (current: InstanceOccurrence, around: SavedGrid | undefined): void => {
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
-    const layer = nodeChangeToLayer(current.properties, blobs, 'occurrence')
+    const layer = nodeChangeToLayer(current.properties, blobs, 'occurrence', around)
     const { nodeType, props: converted } = layer
     if (motion)
       Object.assign(converted, motion(current.properties, converted.vectorNetwork ?? null))
@@ -235,9 +242,9 @@ export function materializeInstance(
         throw new Error(`Missing materialized component ${current.mainComponentId}`)
       }
     }
-    for (const child of current.children) validate(child)
+    for (const child of current.children) validate(child, layer.grid)
   }
-  validate(occurrence)
+  validate(occurrence, parentGrid)
   const nodes = new Map<InstanceOccurrence, SceneNode>(existingNodes)
   const applyBindingClaims = (current: InstanceOccurrence, node: SceneNode): void => {
     for (const claim of current.bindingClaims)
@@ -454,6 +461,12 @@ function recordInteractionClaims(graph: SceneGraph, target: SceneNode, claim: No
   }
 }
 
+/** An instance claims plugin data entry by entry: the ones it sets and the ones it removes. */
+function recordPluginDataClaims(graph: SceneGraph, target: SceneNode, claim: NodeChange): void {
+  for (const entry of extractPluginData(claim).filter(isClaimablePluginData))
+    setLayerOverride(graph, target, pluginDataOverrideField(entry))
+}
+
 /** A claimed effect carries its properties' aliases, so its bindings are part of the claim too. */
 function recordEffectBindingClaims(graph: SceneGraph, target: SceneNode, effects: unknown): void {
   if (!Array.isArray(effects)) return
@@ -503,6 +516,7 @@ function recordPropertyClaims(
       recordVariableBindingClaims(graph, target, claim.properties)
       recordVariableModeClaims(graph, target, claim.properties)
       recordInteractionClaims(graph, target, claim.properties)
+      recordPluginDataClaims(graph, target, claim.properties)
     }
   }
 }

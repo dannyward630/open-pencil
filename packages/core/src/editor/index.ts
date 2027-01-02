@@ -73,9 +73,9 @@ export { executeAtomicTool, type AtomicToolOptions } from './history/atomic-tool
 export {
   isEmptyDocumentChange,
   type DocumentChange,
-  type DocumentSettings,
-  type SelectionChange
+  type DocumentSettings
 } from './history/document-change'
+export type { SelectionChange } from './history/selection'
 export type { RecordEditOptions, RecordMadeEditOptions } from './history/edit'
 export type {
   DocumentUndoChange,
@@ -92,9 +92,18 @@ export type { PageSnapshot } from './history/snapshot/page'
 export { graphFromDocumentChange, graphFromPageSnapshot } from './history/snapshot/graph'
 export type { ClipboardPayload, ClipboardSnapshot, CopyOptions } from './clipboard/copy'
 export type { PastedTextLink } from './clipboard/web'
+export { PlacementDestinationError, type PlacementDestination } from './clipboard/paste/destination'
 export { pastedPropertyChanges } from './clipboard/paste/properties'
 export { resolvePasteTarget } from './clipboard/paste/target'
 export { playIslandRoots, slideIslandRoots } from './play/islands'
+export {
+  DESIGNED_VARIANTS,
+  PlayInteractions,
+  variantStates,
+  variantTransitions,
+  type PendingChange,
+  type PlayVariants
+} from './play/variants'
 export {
   liveFrames,
   liveTimelineTime,

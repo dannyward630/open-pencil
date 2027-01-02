@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { useActiveElement } from '@vueuse/core'
 import { computed, watch } from 'vue'
 
 import { isAbortError } from '@open-pencil/std/errors'
@@ -12,7 +13,7 @@ import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { createPlaceMenuActions } from '@/app/document/io/place'
 import { useEditorStore } from '@/app/editor/active-store'
 import { clearRecentFiles, forgetRecentFile, recentLocalFileAt } from '@/app/recent-files'
-import { runFocusedCommand } from '@/app/shell/commands/focused'
+import { editsTextField, runFocusedCommand, textFieldFocused } from '@/app/shell/commands/focused'
 import { createSharedEditorMenuActions } from '@/app/shell/menu/actions/editor'
 import { createSelectionMenuActions } from '@/app/shell/menu/actions/selection'
 import { createTabMenuActions } from '@/app/shell/menu/actions/tabs'
@@ -38,15 +39,27 @@ const COMMAND_MENU_IDS = new Set<EditorCommandId>(
   APP_MENU_SCHEMA.flatMap((group) => commandMenuIds(group.items))
 )
 
+/** A focused text field undoes and selects its own text, whatever the canvas holds. */
+function nativeCommandEnabled(
+  command: Pick<EditorCommand, 'id' | 'enabled'>,
+  fieldFocused: boolean
+): boolean {
+  return (fieldFocused && editsTextField(command.id)) || command.enabled.value
+}
+
 /**
  * Greys out the desktop menu's command items while their command is unavailable, such as Group
  * with nothing selected, as the browser menu does. Item ids are their command ids.
  */
-function watchNativeMenuDisabled(commands: Record<EditorCommandId, EditorCommand>) {
+export function watchNativeMenuDisabled(
+  commands: Record<EditorCommandId, Pick<EditorCommand, 'id' | 'enabled'>>
+) {
+  const active = useActiveElement({ deep: false, triggerOnRemoval: true })
+  const fieldFocused = computed(() => textFieldFocused(active.value))
   // A joined key, so the watcher fires when the set changes rather than on every recompute.
   const disabled = computed(() =>
     [...COMMAND_MENU_IDS]
-      .filter((id) => !commands[id].enabled.value)
+      .filter((id) => !nativeCommandEnabled(commands[id], fieldFocused.value))
       .sort()
       .join('\n')
   )

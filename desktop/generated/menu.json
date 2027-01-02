@@ -137,14 +137,12 @@
       {
         "id": "edit.undo",
         "label": "Undo",
-        "accelerator": "CmdOrCtrl+Z",
-        "feature": "document"
+        "accelerator": "CmdOrCtrl+Z"
       },
       {
         "id": "edit.redo",
         "label": "Redo",
-        "accelerator": "CmdOrCtrl+Shift+Z",
-        "feature": "document"
+        "accelerator": "CmdOrCtrl+Shift+Z"
       },
       {
         "type": "separator"
@@ -237,8 +235,7 @@
       {
         "id": "selection.selectAll",
         "label": "Select All",
-        "accelerator": "CmdOrCtrl+A",
-        "feature": "document"
+        "accelerator": "CmdOrCtrl+A"
       },
       {
         "id": "selection.selectInverse",
@@ -731,6 +728,30 @@
         "label": "Distribute Vertical Spacing",
         "accelerator": "Alt+Shift+V",
         "macAccelerator": "Ctrl+Alt+V"
+      },
+      {
+        "id": "selection.distributeLeft",
+        "label": "Distribute Left"
+      },
+      {
+        "id": "selection.distributeHorizontalCenters",
+        "label": "Distribute Horizontal Centers"
+      },
+      {
+        "id": "selection.distributeRight",
+        "label": "Distribute Right"
+      },
+      {
+        "id": "selection.distributeTop",
+        "label": "Distribute Top"
+      },
+      {
+        "id": "selection.distributeVerticalCenters",
+        "label": "Distribute Vertical Centers"
+      },
+      {
+        "id": "selection.distributeBottom",
+        "label": "Distribute Bottom"
       },
       {
         "type": "separator"

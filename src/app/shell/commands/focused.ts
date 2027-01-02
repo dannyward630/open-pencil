@@ -15,6 +15,11 @@ const TEXT_FIELD_EDITS: Partial<Record<EditorCommandId, 'selectAll' | 'undo' | '
   'edit.redo': 'redo'
 }
 
+/** Whether a focused text field carries out the command itself. */
+export function editsTextField(id: EditorCommandId): boolean {
+  return TEXT_FIELD_EDITS[id] !== undefined
+}
+
 /** The `beforeinput` types a field's own history answers, as CodeMirror's `history()` does. */
 const HISTORY_INPUT_TYPES = { undo: 'historyUndo', redo: 'historyRedo' } as const
 
@@ -38,8 +43,7 @@ function runFieldEdit(edit: 'selectAll' | 'undo' | 'redo'): void {
 }
 
 /** A text field in the page has focus; the canvas text editor types through its own textarea. */
-export function textFieldFocused(): boolean {
-  const active = document.activeElement
+export function textFieldFocused(active = document.activeElement): boolean {
   return isInputElement(active) && !isCanvasTextInput(active)
 }
 

@@ -19,6 +19,27 @@ export type RelaySocket = {
   remember?(state: RelayPeerState): void
 }
 
+/**
+ * A socket that remembers the relay told it to close. It may stay open, and deliver what its peer
+ * had already sent, until the peer answers; none of that is the relay's to handle any more.
+ */
+export type PeerSocket = RelaySocket & { readonly ended: boolean }
+
+export function peerSocket(socket: RelaySocket): PeerSocket {
+  let ended = false
+  return {
+    get ended() {
+      return ended
+    },
+    send: (data) => socket.send(data),
+    close(code, reason) {
+      ended = true
+      socket.close(code, reason)
+    },
+    remember: (state) => socket.remember?.(state)
+  }
+}
+
 /** What the adapter reports back about that socket. */
 export type RelayConnection = {
   receive(data: Uint8Array): void
@@ -28,7 +49,7 @@ export type RelayConnection = {
 /** A socket admitted to a room, as the person and permission its ticket names. */
 export type RelayPeer = {
   id: string
-  socket: RelaySocket
+  socket: PeerSocket
   authorization: RelayAuthorization
   presenceClients: Set<number>
   /** Whether the peer's editor runs design tools apps call (`agent-tools.ts`). */
@@ -48,7 +69,7 @@ export type ConnectionRelay = {
   maximumUpdateBytes: number
   authTimeoutMs: number
   /** Admits a newcomer whose ticket verified, or turns it away and answers null. */
-  admit(socket: RelaySocket, authorization: RelayAuthorization): Promise<RelayPeer | null>
+  admit(socket: PeerSocket, authorization: RelayAuthorization): Promise<RelayPeer | null>
   /**
    * Takes a refreshed ticket for a peer already in its room, whose later messages wait for it, or
    * closes its socket and answers false.
@@ -67,7 +88,7 @@ export type ConnectionRelay = {
  * or the room's document loads, and refreshes tickets.
  */
 export function openRelayConnection(
-  socket: RelaySocket,
+  socket: PeerSocket,
   resumed: RelayPeer | null,
   relay: ConnectionRelay
 ): RelayConnection {
@@ -76,7 +97,7 @@ export function openRelayConnection(
   let verified: RelayAuthorization | undefined
   /** Read through an object, since it changes across awaits and between messages. */
   const state = { closed: false, busy: false }
-  const isClosed = () => state.closed
+  const isClosed = () => state.closed || socket.ended
   const queued: Uint8Array[] = []
   let queuedBytes = 0
   // Only an editor's writes can be large: a viewer's frames, and a peer's before it is
@@ -190,7 +211,7 @@ export function openRelayConnection(
   }
 
   function flush() {
-    while (!state.busy && !state.closed && queued.length > 0) {
+    while (!state.busy && !isClosed() && queued.length > 0) {
       const next = queued.shift()
       if (!next) continue
       queuedBytes -= next.byteLength
@@ -200,7 +221,7 @@ export function openRelayConnection(
 
   return {
     receive(data) {
-      if (state.closed) return
+      if (isClosed()) return
       queuedBytes += data.byteLength
       // Before admission a peer has sent its ticket and has nothing else to say, so what
       // waits for the room to open is held to one message's worth.

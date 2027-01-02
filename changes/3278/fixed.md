@@ -1,0 +1,1 @@
+- A large Cloud document no longer disconnects everyone when another person opens it.

@@ -28,7 +28,7 @@ import {
   watchUploads
 } from '#tests/helpers/collab/saver'
 import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
-import { binding, setOnline, useStorageWindows } from '#tests/helpers/storage/windows'
+import { binding, framesIn, setOnline, useStorageWindows } from '#tests/helpers/storage/windows'
 
 const storage = useStorageWindows()
 const { openWindow, editAndSave, local, queued } = storage
@@ -407,12 +407,13 @@ describe('keeping both over a room’s own save from another window', () => {
 })
 
 describe('a room saver’s save made before its tab shared the document into the room', () => {
-  test('waits for the person, and stays when the tab stops saving for the room', async () => {
+  /** The tab saves while its room has not taken its document yet, offline. */
+  async function savedBeforeSharing() {
     // This device keeps no copy of the room, which another test's may have filled.
     await forgetRoomCopy(binding.documentId)
     const inRoom = await openWindow()
     const relay = await startRelay()
-    // The tab reads the server before it shares, and that answer is slow.
+    // The saver reads the server to catch up with it, and that answer is slow.
     const listing = holdNextListing(storage.provider)
     const room = openRoom(relay, inRoom, { documentId: binding.documentId, name: 'Grace' })
     stopWithTab(inRoom, room)
@@ -421,22 +422,36 @@ describe('a room saver’s save made before its tab shared the document into the
 
     setOnline(false)
     const early = await editAndSave(inRoom, 'Early')
-    const revision = inRoom.getStorageSaveBase()?.localRevision
+    const revision = inRoom.getStorageSaveBase()?.localRevision ?? -1
+    /** The room takes the document, and the tab saves for it, not caught up yet. */
+    const share = async () => {
+      await until(() => room.session.followsRoomDocument() && inRoom.state.autosaveEnabled)
+    }
+    return { inRoom, relay, early, revision, share, catchUp: listing.release }
+  }
+
+  test('waits for the person when the tab saves for the room, and when it stops', async () => {
+    const { inRoom, relay, early, revision, share, catchUp } = await savedBeforeSharing()
+    const waiting = async () => {
+      const kept = await storage.store.readKeptSave(binding.documentId, revision)
+      return kept && [...kept.fig]
+    }
     storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
-    listing.release()
-    await until(() => room.session.followsRoomDocument() && inRoom.state.autosaveEnabled)
     const replaces = spyOn(sync, 'replaceStoredVersion')
-    const reads = spyOn(sync, 'readStorageConflict')
+    catchUp()
+    await share()
     setOnline(true)
-    await drain()
-    await until(() => reads.mock.calls.length > 0)
-    await Promise.all(reads.mock.results.map((result) => result.value))
+    await editAndSave(inRoom, 'Room')
+    expect(roomSavesOf(inRoom).size).toBeGreaterThan(0)
     await settle()
+
     expect(replaces).not.toHaveBeenCalled()
     expect(storage.stored()).toEqual([9])
+    expect(await readStorageConflict(binding.documentId)).toMatchObject({ revision })
     expect(isRoomOwnConflict(binding.documentId, await offeredConflict(binding.documentId))).toBe(
       false
     )
+    expect(await waiting()).toEqual(early)
 
     // Another editor saves for the room, and this tab drops the room's saves.
     const drops = spyOn(sync, 'dropCanvasSaves')
@@ -446,7 +461,27 @@ describe('a room saver’s save made before its tab shared the document into the
     await settle()
 
     expect(await readStorageConflict(binding.documentId)).toMatchObject({ revision })
-    expect(await local()).toEqual(early)
+    expect(await waiting()).toEqual(early)
+  })
+
+  test('uploads before the room’s, which builds on it without a conflict', async () => {
+    // The saver is left waiting for the server: once caught up, it saves what is unsaved, and that
+    // upload would land before or after the checks as it happens.
+    const { inRoom, early, share } = await savedBeforeSharing()
+    const uploads = watchUploads(storage.provider)
+    await share()
+    const replaces = spyOn(sync, 'replaceStoredVersion')
+    await editAndSave(inRoom, 'Room')
+    setOnline(true)
+    await settle()
+
+    // The tab may save for the room more than once, as it catches up with the server.
+    expect(uploads.stores.length).toBeGreaterThan(1)
+    expect(uploads.stores[0]).toEqual(early)
+    expect(await framesIn(uploads.stores.at(-1) ?? [])).toEqual(['Early', 'Room'])
+    expect(storage.bases()).toEqual(uploads.stores.map((_, index) => `r${index + 1}`))
+    expect(await readStorageConflict(binding.documentId)).toBeNull()
+    expect(replaces).not.toHaveBeenCalled()
   })
 })
 

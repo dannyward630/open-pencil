@@ -1,0 +1,1 @@
+- On macOS, Select All, Undo, and Redo work in the search field on Home and New tabs, and in text fields while the canvas has nothing to select or undo.

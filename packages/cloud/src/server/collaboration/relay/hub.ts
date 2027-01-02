@@ -15,6 +15,7 @@ import { stampAwareness } from './awareness'
 import { compactionDue } from './compaction'
 import {
   openRelayConnection,
+  peerSocket,
   type ConnectionRelay,
   type RelayConnection,
   type RelayPeer,
@@ -204,7 +205,8 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
   }
 
   /**
-   * Asks an editor for its whole copy of the document once a compaction is due. The editor longest
+   * Asks an editor for its whole copy of the document once a compaction is due, or a large room's
+   * log is filling up, which the copy spares the relay merging (`log.ts`). The editor longest
    * in the room is asked among those with nothing left to answer, so an editor that stopped
    * answering is passed over once its request lapses. Checked as the room changes, never by a
    * timer.
@@ -212,7 +214,7 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
   function askForCompaction(room: Room, content: RoomContent) {
     const asked = content.compactionAsked
     if (asked !== null && Date.now() - asked.at < COMPACTION_ANSWER_MS) return
-    if (!compactionDue(content, maximumRoomBytes)) return
+    if (!compactionDue(content, maximumRoomBytes) && !content.log.wantsCopy()) return
     const editor = [...room.peers.values()].find(
       (peer) =>
         peer.authorization.permission === 'edit' && !content.asked.has(peer.id) && current(peer)
@@ -290,7 +292,7 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
       }
       return
     }
-    if (updatesDocument(namespace)) {
+    if (updatesDocument(namespace, target)) {
       if (!content || !applyToRoom(content, peer, namespace, payload, maximumRoomBytes)) return
       // The room took the update, so it is saved whatever forwarding meets; editors get it
       // before any request for a copy that counts it.
@@ -369,10 +371,7 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
     )
   }
 
-  async function admit(
-    socket: RelaySocket,
-    authorization: RelayAuthorization
-  ): Promise<RelayPeer | null> {
+  const admit: ConnectionRelay['admit'] = async (socket, authorization) => {
     let room: Room
     let limit: number | null | undefined
     let epoch: number | null | undefined
@@ -481,7 +480,7 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
 
   return {
     connect(socket: RelaySocket): RelayConnection {
-      return openRelayConnection(socket, null, connectionRelay)
+      return openRelayConnection(peerSocket(socket), null, connectionRelay)
     },
 
     /**
@@ -499,14 +498,14 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
       }
       const peer: RelayPeer = {
         id: saved.peerId,
-        socket,
+        socket: peerSocket(socket),
         authorization,
         presenceClients: new Set(saved.presenceClients),
         toolHost: saved.toolHost && mayHostTools({ authorization })
       }
       resumeFormat(room, authorization)
       room.peers.set(peer.id, peer)
-      const connection = openRelayConnection(socket, peer, connectionRelay)
+      const connection = openRelayConnection(peer.socket, peer, connectionRelay)
       // After the runtime holds the connection, which its socket's close reports to.
       queueMicrotask(() => current(peer))
       return connection

@@ -1,4 +1,0 @@
-{
-  "extends": "../../../../packages/vue/example/tsconfig.json",
-  "contentMappers": [{ "package": "@vue/content-mapper", "extensions": [".vue"] }]
-}

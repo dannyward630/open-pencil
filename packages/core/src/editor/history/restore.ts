@@ -7,8 +7,10 @@ import type {
   SceneNode
 } from '@open-pencil/scene-graph'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
+import { isInstanceLayerId } from '@open-pencil/scene-graph/instances'
 
 import type { EditorContext } from '#core/editor/types'
+import { canvasRootId } from '#core/editor/views/stage'
 import { computeAllLayouts } from '#core/layout'
 import { restoredHuggedSize } from '#core/layout/apply'
 import { reconcileVariableLayouts } from '#core/layout/variables'
@@ -20,11 +22,12 @@ import {
   type ChildList,
   type DocumentChange,
   type DocumentSettings,
-  type LayerUpdate,
-  type SelectionChange
+  type LayerUpdate
 } from './document-change'
+import { detachFromLeavingMains, detachFromMissingMains, withoutLostInstances } from './lost-mains'
 import { writeRecord, type RecordChange, type Side } from './records'
 import { carryChildren, keepLiveOrder, renamesTo } from './renamed-layers'
+import type { SelectionChange } from './selection'
 
 /** Keys of an object or a map, with its entries, so both merge the same way. */
 function entriesOf(value: unknown): Map<unknown, unknown> | null {
@@ -308,12 +311,24 @@ export function keepOthersLayers(
  */
 export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, side: Side): void {
   const restored = side === 'before' ? change.deleted : change.created
-  const removed = side === 'before' ? change.created : change.deleted
+  const leaving = side === 'before' ? change.created : change.deleted
+  // A page loaded since the delete brings the file's hidden copy of a main component it uses; the
+  // step's own takes its place.
+  const hiddenCopies = new Set(
+    restored.map(({ id }) => id).filter((id) => graph.getNode(id)?.deletedFrom.length)
+  )
   // A layer the step brings back whose id another layer took meanwhile cannot come back without
   // replacing that one, so nothing changes.
-  for (const { id } of restored) {
-    if (graph.getNode(id)) throw new Error(`Layer id collision ${id}: the step cannot be replayed`)
+  for (const { id, type } of restored) {
+    const live = graph.getNode(id)
+    // A page that kept layers of others never went.
+    const isSamePage = type === 'CANVAS' && live?.type === 'CANVAS'
+    if (live && !isSamePage && !graph.closest(id, (node) => hiddenCopies.has(node.id))) {
+      throw new Error(`Layer id collision ${id}: the step cannot be replayed`)
+    }
   }
+  for (const id of hiddenCopies) graph.deleteNode(id)
+  detachFromLeavingMains(graph, change, side)
   if (change.settings) restoreSettings(graph, change.settings, side)
   restoreRecordChanges(graph.variableCollections, change.collections, side, (id) =>
     graph.willChangeCollection(id)
@@ -329,16 +344,21 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
   graph.preserveSourceMetadataDuring(() => {
     for (const node of restored) {
       const { parentId, childIds: _childIds, ...fields } = structuredClone(node)
-      if (!parentId || !graph.getNode(parentId)) continue
+      if (!parentId || !graph.getNode(parentId) || graph.getNode(node.id)) continue
       graph.createNode(node.type, parentId, { ...fields, childIds: [] })
     }
     // Parents come first, so a layer never moves under one of its own descendants.
     const broughtBack = new Set(restored.map(({ id }) => id))
     const renames = renamesTo(change.renames, side)
-    const carried = carryChildren(graph, removed, restored, renames)
+    const carried = carryChildren(graph, leaving, restored, renames)
     for (const list of change.children[side]) {
       restoreChildList(graph, list, broughtBack)
     }
+    const leavingIds = new Set(leaving.map(({ id }) => id))
+    // A page stays while it holds layers of others, as no layer shows outside a page.
+    const holdsOthers = (pageId: string) =>
+      layersKeptUnder(graph, pageId, leavingIds).some((id) => !isInstanceLayerId(id))
+    const removed = leaving.filter(({ id, type }) => type !== 'CANVAS' || !holdsOthers(id))
     // Layers that survive have moved out of the removed ones by now, except untouched ones not
     // carried over, such as a collaborator's put into an agent's frame: those move out here.
     keepOthersLayers(graph, new Set(removed.map(({ id }) => id)))
@@ -358,6 +378,16 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
   // follow them to this side's ids.
   followRenames(graph, change.renames, side)
   graph.clearAbsPosCache()
+}
+
+/**
+ * Undoes or redoes a step that others may have edited the document after: instances detached since
+ * stay as they are, and those brought back without their main component are detached.
+ */
+export function replayDocumentChange(graph: SceneGraph, change: DocumentChange, side: Side): void {
+  const replayed = withoutLostInstances(graph, change, side)
+  applyDocumentChange(graph, replayed, side)
+  detachFromMissingMains(graph, replayed, side)
 }
 
 /**
@@ -452,7 +482,7 @@ export function restoreDocumentChange(
   selection: SelectionChange = 'clear'
 ): void {
   const colorSpace = ctx.graph.documentColorSpace
-  applyDocumentChange(ctx.graph, change, side)
+  replayDocumentChange(ctx.graph, change, side)
   if (ctx.graph.documentColorSpace !== colorSpace) {
     ctx.emitEditorEvent('document:color-space-changed', ctx.graph.documentColorSpace)
   }
@@ -466,10 +496,28 @@ export function restoreDocumentChange(
     if (ctx.graph.getNode(pageId)) computeAllLayouts(ctx.graph, pageId)
   }
   refreshReplayedBindings(ctx.graph, change)
-  if (pageIds.has(ctx.state.currentPageId)) {
+  const selectionRoot = typeof selection === 'object' ? selection.canvasRootId : undefined
+  if (
+    pageIds.has(ctx.state.currentPageId) &&
+    (!selectionRoot || selectionRoot === canvasRootId(ctx.graph, ctx.state))
+  ) {
     const selected = selectedAfterReplay(ctx, selection, side)
-    ctx.setSelectedIds(new Set([...selected].filter((id) => ctx.graph.getNode(id))))
+    ctx.setSelectedIds(
+      new Set(
+        [...selected].filter(
+          (id) =>
+            ctx.graph.getNode(id) &&
+            (!selectionRoot || id === selectionRoot || ctx.graph.isDescendant(id, selectionRoot))
+        )
+      )
+    )
     ctx.state.hoveredNodeId = null
+  } else if (selectionRoot) {
+    // A different view keeps its own selection, except for layers this replay removed.
+    const remaining = [...ctx.state.selectedIds].filter((id) => ctx.graph.getNode(id))
+    if (remaining.length !== ctx.state.selectedIds.size) {
+      ctx.setSelectedIds(new Set(remaining))
+    }
   }
   ctx.requestRender()
 }

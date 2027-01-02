@@ -104,8 +104,8 @@
     "storybook": "^11.0.3",
     "tsdown": "^0.23.8",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vue": "^3.5.47",
-    "vue-tsc": "3.4.1"
+    "vue": "^3.5.49",
+    "vue-tsc": "3.4.6"
   },
   "dependencies": {
     "@acemir/cssom": "^0.10.1",

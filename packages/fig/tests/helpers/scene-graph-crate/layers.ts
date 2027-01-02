@@ -7,7 +7,7 @@ import * as v from 'valibot'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { difference, readWithCrate } from './crate'
+import { difference, expectSamePacked, readWithCrate } from './crate'
 import { isOutlineField, sameOutlines } from './outlines'
 
 const crateLayersSchema = v.object({
@@ -26,12 +26,23 @@ export function readLayersWithCrate(file: Uint8Array): Promise<CrateLayers> {
 }
 
 /** The layers a `.fig` file opens as, showing their bound values, as the scene graph crate reads them. */
-export function readBoundLayersWithCrate(file: Uint8Array): Promise<CrateLayers> {
-  return readWithCrate(file, 'read_bound_layers', crateLayersSchema)
+export async function readBoundLayersWithCrate(file: Uint8Array): Promise<CrateLayers> {
+  const read = await readWithCrate(file, 'read_bound_layers', crateLayersSchema)
+  // Packed, they hold the same, but for the records that make no layer.
+  const made = read.pages.map(({ layers }) => layers.filter((layer) => layer !== null))
+  await expectSamePacked(file, 'pack_bound_layers', made)
+  return read
 }
 
-/** The fields the crate does not convert yet; a field it starts converting must leave this list. */
-export const NOT_CONVERTED: ReadonlySet<string> = new Set(['interactions', 'source'])
+/**
+ * The fields the crate does not convert yet; a field it starts converting must leave this list. A
+ * grid cell names tracks of the grid around the layer, which its own record does not hold.
+ */
+export const NOT_CONVERTED: ReadonlySet<string> = new Set([
+  'gridPosition',
+  'interactions',
+  'source'
+])
 
 /** Fields the two compute with their own sine and arctangent, which may round the last bit apart. */
 const TRIGONOMETRIC: ReadonlySet<string> = new Set(['x', 'y', 'rotation', 'skew'])

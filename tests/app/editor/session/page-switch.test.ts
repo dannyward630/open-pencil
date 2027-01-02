@@ -3,6 +3,7 @@ import { afterEach, expect, spyOn, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 
+import { focusNodesByName } from '@/app/editor/selection/focus'
 import { createEditorStore } from '@/app/editor/session/create'
 import { toast } from '@/app/shell/ui'
 import { onTabDocumentShown, showImportedGraph } from '@/app/tabs/open/show'
@@ -44,6 +45,53 @@ test('a page that cannot be shown stays in and fails its preparation as a render
   expect(failures).toEqual(['render-failed'])
   expect(store.state.preparation).toBeNull()
   expect(toast.toasts.value.map((entry) => entry.variant)).toEqual(['error'])
+})
+
+test('a link into a background document ends once its layer is selected, its page still covered', async () => {
+  const store = createEditorStore()
+  const page = store.graph.addPage('Linked')
+  const layer = store.graph.createNode('RECTANGLE', page.id, { name: 'Target' })
+  try {
+    // No canvas is attached, as in a tab that is not in front.
+    expect(await focusNodesByName(store, layer.name)).toBe('found')
+    expect(store.state.currentPageId).toBe(page.id)
+    expect([...store.state.selectedIds]).toEqual([layer.id])
+    expect(store.state.preparation?.phase).toBe('preparing-render')
+
+    const covered = Promise.withResolvers<string>()
+    store.onPreparationEvent('preparation:finished', ({ status }) => covered.resolve(status))
+    store.preparationController.acknowledgePresentation(store.state)
+    expect(await covered.promise).toBe('completed')
+    expect(store.state.preparation).toBeNull()
+  } finally {
+    store.dispose()
+  }
+})
+
+test('a link whose page switch is overtaken selects nothing', async () => {
+  const store = createEditorStore()
+  const linked = store.graph.addPage('Linked')
+  const mine = store.graph.addPage('Mine')
+  store.graph.createNode('RECTANGLE', linked.id, { name: 'Target' })
+  const { switchPage } = store
+  let mineShown: Promise<void> | undefined
+  store.switchPage = (id, options) => {
+    const switching = switchPage(id, options)
+    mineShown = switchPage(mine.id)
+    return switching
+  }
+  try {
+    expect(await focusNodesByName(store, 'Target')).toBe('superseded')
+    expect(store.state.selectedIds.size).toBe(0)
+    store.onPreparationEvent('preparation:updated', () =>
+      store.preparationController.acknowledgePresentation(store.state)
+    )
+    store.preparationController.acknowledgePresentation(store.state)
+    await mineShown
+    expect(store.state.currentPageId).toBe(mine.id)
+  } finally {
+    store.dispose()
+  }
 })
 
 test.each([

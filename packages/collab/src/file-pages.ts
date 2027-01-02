@@ -5,7 +5,13 @@ import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { readPage, type YNodes } from './shared-tree/fields'
-import { createLocalEdit, isLocalEditEmpty, pageOf, type LocalEdit } from './shared-tree/sync'
+import {
+  createLocalEdit,
+  isLocalEditEmpty,
+  mergeLocalEdit,
+  pageOf,
+  type LocalEdit
+} from './shared-tree/sync'
 
 /**
  * Layers an editor loaded from its file while it follows a room, as a page opened from a large
@@ -24,6 +30,13 @@ export interface FileLoad {
 
 export function createFileLoad(): FileLoad {
   return { edit: createLocalEdit(), created: new Set(), pages: new Set() }
+}
+
+/** Adds what `load` brought to `into`, as one load of both would have. */
+export function mergeFileLoad(into: FileLoad, load: FileLoad): void {
+  mergeLocalEdit(into.edit, load.edit)
+  for (const id of load.created) into.created.add(id)
+  for (const page of load.pages) into.pages.add(page)
 }
 
 export function isFileLoadEmpty(load: FileLoad): boolean {
@@ -441,7 +454,8 @@ export function settleFileLoad(
 
 /**
  * The new instances of a load whose components the room changed: those whose component, or a
- * component nested in it, took one of `touched`. The rest match the file, as the load built them.
+ * component nested in it, took one of `touched`. A component can sit inside another, whose
+ * instances show copies of its layers too. The rest match the file, as the load built them.
  */
 export function loadedInstancesToSync(
   graph: SceneGraph,
@@ -451,10 +465,14 @@ export function loadedInstancesToSync(
   const components = new Set<string>()
   const pending = [...touched]
   for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
-    const component = graph.closest(id, (node) => node.type === 'COMPONENT')
-    if (!component || components.has(component.id)) continue
-    components.add(component.id)
-    appendAll(pending, graph.instanceIndex.get(component.id) ?? [])
+    // The walk visits every ancestor; `closest` stops on a parent cycle in bad data.
+    graph.closest(id, (node) => {
+      if (node.type === 'COMPONENT' && !components.has(node.id)) {
+        components.add(node.id)
+        appendAll(pending, graph.instanceIndex.get(node.id) ?? [])
+      }
+      return false
+    })
   }
   return newInstances.filter((id) => {
     const node = graph.getNode(id)

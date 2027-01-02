@@ -1,19 +1,20 @@
 import type { AppMenuGroupSchema } from './types'
 
-/** The Edit menu: history, clipboard, and selection. */
+/**
+ * The Edit menu: history, clipboard, and selection. What a text field does too, such as Undo and
+ * Select All, shows without a document: macOS gives a field these keys only through the menu.
+ */
 export const EDIT_MENU: AppMenuGroupSchema = {
   label: 'Edit',
   paletteIcon: 'pencil',
   items: [
     {
       id: 'edit.undo',
-      feature: 'document',
       label: 'Undo',
       command: 'edit.undo'
     },
     {
       id: 'edit.redo',
-      feature: 'document',
       label: 'Redo',
       command: 'edit.redo'
     },
@@ -89,7 +90,6 @@ export const EDIT_MENU: AppMenuGroupSchema = {
     { type: 'separator' },
     {
       id: 'selection.selectAll',
-      feature: 'document',
       label: 'Select All',
       command: 'selection.selectAll'
     },

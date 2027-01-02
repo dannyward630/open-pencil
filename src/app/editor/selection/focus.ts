@@ -1,4 +1,7 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
+
+import type { AppSwitchPageOptions } from '@/app/editor/session/types'
 
 /** What focusing needs from the editor, so a caller can drive it without a whole store. */
 export interface FocusStore {
@@ -8,7 +11,10 @@ export interface FocusStore {
   zoomToSelection: () => void
   /** Loads a page's layers without showing it; imported pages load them on first visit. */
   loadPageNodes: (pageId: string) => Promise<void>
-  switchPage: (pageId: string) => Promise<void>
+  switchPage: (
+    pageId: string,
+    options?: Pick<AppSwitchPageOptions, 'beforePresentation'>
+  ) => Promise<void>
   pageSwitchCount: () => number
 }
 
@@ -83,7 +89,8 @@ export type FocusByNameResult = 'found' | 'missing' | 'superseded'
  * Focuses every node with that exact name on the current page, or else on the first
  * other page that carries it, switching to that page. Other pages are loaded without
  * being shown, so a miss leaves the view where it was, and a page switch the user starts
- * meanwhile wins over the search.
+ * meanwhile wins over the search. It ends once the nodes are selected: a document in a background
+ * tab draws the page only when its tab is shown.
  */
 export async function focusNodesByName(
   store: FocusStore,
@@ -99,11 +106,12 @@ export async function focusNodesByName(
     if (store.pageSwitchCount() !== switches) return 'superseded'
     const ids = findNodesByName(store.graph, page.id, name)
     if (ids.length === 0) continue
-    await store.switchPage(page.id)
-    // A switch the user started meanwhile can keep this one from committing.
-    if (store.pageSwitchCount() !== switches + 1 || store.state.currentPageId !== page.id)
-      return 'superseded'
-    return focusNodes(store, ids) ? 'found' : 'missing'
+    const focused = createDeferred<FocusByNameResult>()
+    const switching = store.switchPage(page.id, {
+      beforePresentation: () => focused.resolve(focusNodes(store, ids) ? 'found' : 'missing')
+    })
+    // A switch the user started meanwhile can keep this one from reaching its page.
+    return Promise.race([focused.promise, switching.then(() => 'superseded' as const)])
   }
   return 'missing'
 }

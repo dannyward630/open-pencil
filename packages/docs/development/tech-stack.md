@@ -20,7 +20,7 @@
 | **Testing** | Playwright + bun:test | Visual regression (E2E) + fast unit tests |
 | **Linting** | oxlint | Rust-based, orders of magnitude faster than ESLint |
 | **Formatting** | oxfmt | Rust-based formatter |
-| **Type Checking** | TypeScript 7, `@vue/content-mapper` | TypeScript 7 (the native Go compiler) checks `.ts`, and `.vue` through Vue's content mapper; vue-tsc remains for the declaration builds and Cloud |
+| **Type Checking** | TypeScript 7, `@vue/content-mapper` | TypeScript 7 (the native Go compiler, as `@typescript/native`) checks `.ts`, declares every package, and reads `.vue` through Vue's content mapper, which `tsconfig.vue.json`, `packages/vue`, and Cloud name in `contentMappers`; a tsconfig that names one needs `tsc --runExternalCode`. The workspace's `typescript` stays 6 because TypeScript 7 has no JavaScript compiler API, which our checks, twoslash, typescript-eslint, Storybook docgen, and vue-component-meta import |
 
 ## Key Dependencies
 

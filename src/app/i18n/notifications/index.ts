@@ -36,6 +36,7 @@ export const notificationMessageDefaults = {
   fileTooLargeForMemory: params(
     'the file is {size}, more than fits in the memory available. Close other documents or programs and try again.'
   ),
+  placementDestinationGone: 'The placement destination no longer exists.',
   openTourFailed: params('Could not open the tour: {error}'),
   viewDiagnostics: 'View diagnostics',
   importedDOMCSS: 'Imported DOM/CSS document.',
@@ -79,6 +80,7 @@ const localeLoaders = {
   pl: () => import('./locales/pl.json'),
   'pt-BR': () => import('./locales/pt-br.json'),
   ru: () => import('./locales/ru.json'),
+  tr: () => import('./locales/tr.json'),
   'zh-CN': () => import('./locales/zh-cn.json')
 } satisfies Record<TranslatedLocale, () => Promise<{ default: Record<string, string> }>>
 
