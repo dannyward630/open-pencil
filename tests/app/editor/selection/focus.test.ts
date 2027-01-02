@@ -22,9 +22,10 @@ function harness() {
     select: (ids) => void selected.push(ids),
     zoomToSelection: () => void zooms++,
     loadPageNodes: async (id) => void prepared.push(id),
-    switchPage: async (id) => {
+    switchPage: async (id, options) => {
       switches++
       store.state.currentPageId = id
+      await options?.beforePresentation?.()
     },
     pageSwitchCount: () => switches
   }
@@ -104,21 +105,15 @@ test('yields to a page switch the user starts while other pages load', async () 
   expect(pageId).not.toBe(mine.id)
 })
 
-test('does not focus a page while another switch is still pending', async () => {
+test('does not focus a page another switch takes over', async () => {
   const { graph, store, selected } = harness()
   const other = graph.addPage('Other')
   graph.createNode('COMPONENT', other.id, { name: 'Button' })
-  // The user's switch starts during the search's own and has not committed yet.
-  const { switchPage, pageSwitchCount } = store
-  let pending = 0
-  store.pageSwitchCount = () => pageSwitchCount() + pending
-  store.switchPage = async (id) => {
-    await switchPage(id)
-    pending++
-  }
+  const { switchPage } = store
+  // An overtaken switch ends quietly, without placing the view.
+  store.switchPage = (id) => switchPage(id)
 
   expect(await focusNodesByName(store, 'Button')).toBe('superseded')
-  expect(store.state.currentPageId).toBe(other.id)
   expect(selected).toEqual([])
 })
 
