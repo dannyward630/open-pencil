@@ -10,6 +10,7 @@ import { isEmptyDocumentChange, type DocumentChange } from './document-change'
 import { mergeDocumentChanges } from './merge'
 import { restoreDocumentChange } from './restore'
 import type { SelectionChange } from './selection'
+import { retainedSize } from './size'
 
 /** What one edit did to the document, and what undo and redo select. */
 export interface DocumentUndoChange {
@@ -163,8 +164,15 @@ export function isEmptyUndoChange(change: UndoChange): boolean {
   return isEmptyDocumentChange(change.change)
 }
 
-/** How the editor's history joins a run's changes and tells which of them change nothing. */
-export const undoChangeRules = { merge: mergeUndoChanges, isEmpty: isEmptyUndoChange }
+/**
+ * How the editor's history joins a run's changes, tells which of them change nothing, and how much
+ * memory each keeps.
+ */
+export const undoChangeRules = {
+  merge: mergeUndoChanges,
+  isEmpty: isEmptyUndoChange,
+  sizeOf: retainedSize
+}
 
 function mergeSelections(previous: SelectionChange, next: SelectionChange): SelectionChange | null {
   if (typeof previous === 'string' || typeof next === 'string') {

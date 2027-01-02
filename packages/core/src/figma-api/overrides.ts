@@ -8,6 +8,7 @@ import type {
   Stroke
 } from '@open-pencil/scene-graph'
 import {
+  claimedPluginData,
   hasLayerOverride,
   instanceLayerId,
   instanceLayerSource,
@@ -15,6 +16,7 @@ import {
   isInstanceLayerId,
   isOverridableField,
   isSwappedCopy,
+  layerOverrideValue,
   overriddenFields,
   overrideClaim,
   overrideTarget,
@@ -148,12 +150,11 @@ const FIGMA_OVERRIDE_FIELDS = {
   paddingBottom: ['paddingBottom'],
   paddingLeft: ['paddingLeft'],
   strokesIncludedInLayout: [],
-  gridTemplateColumns: [],
-  gridTemplateRows: [],
+  gridTemplateColumns: ['gridColumnSizes'],
+  gridTemplateRows: ['gridRowSizes'],
   gridColumnGap: ['gridColumnGap'],
   gridRowGap: ['gridRowGap'],
   itemReverseZIndex: ['itemReverseZIndex'],
-  gridPosition: [],
   clipsContent: [],
   layoutGrids: ['layoutGrids'],
   arcData: [],
@@ -180,6 +181,7 @@ function figmaNames(field: string, onInstanceItself: boolean): readonly string[]
   // An instance's own property values are its own, not overrides (live).
   const claim = overrideClaim(field)
   if (claim?.kind === 'interaction') return FIGMA_OVERRIDE_FIELDS.interactions
+  if (claim?.kind === 'plugin-data') return ['pluginData']
   return claim?.kind === 'assignment' && !onInstanceItself ? ASSIGNMENT_FIELD_NAMES : []
 }
 
@@ -227,6 +229,7 @@ function figmaValue(node: SceneNode, field: string): unknown {
   const claim = overrideClaim(field)
   if (claim?.kind === 'assignment') return node.componentPropertyAssignments[claim.property]
   if (claim?.kind === 'interaction') return node.interactions.find(({ id }) => id === claim.id)
+  if (claim?.kind === 'plugin-data') return layerOverrideValue(node, field)
   return Reflect.get(node, field)
 }
 
@@ -432,8 +435,26 @@ function clearEdits(graph: SceneGraph, scope: ResetScope, owner: SceneNode): voi
   }
   forEachInstanceOverride(owner.instanceOverrides, (path, field, value) => {
     if (keeps(path, field)) setInstanceOverride(state, path, field, value)
+    else if (overrideClaim(field)?.kind === 'plugin-data')
+      restorePluginData(graph, owner, path, field)
   })
   graph.updateNode(owner.id, { instanceOverrides: state })
+}
+
+/** Gives a layer its component's value for a plugin-data entry it no longer overrides. */
+function restorePluginData(
+  graph: SceneGraph,
+  owner: SceneNode,
+  path: OverridePath,
+  field: string
+): void {
+  const inside = path.length > 0
+  const layer = inside ? graph.getNode(instanceLayerId(owner.id, path)) : owner
+  if (!layer) return
+  const source = inside ? instanceLayerSource(graph, layer) : instanceMainComponent(graph, layer)
+  if (!source) return
+  const restored = new Map([[field, layerOverrideValue(source, field)]])
+  graph.updateNode(layer.id, { pluginData: claimedPluginData(layer.pluginData, restored) })
 }
 
 /** Gives a nested instance its component layer's property values for those it no longer overrides. */

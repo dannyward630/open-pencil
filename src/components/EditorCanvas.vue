@@ -205,7 +205,8 @@ const {
   updatePaneCursor,
   activatePane,
   () => isActivePane.value,
-  () => appPreferences.value.navigation.zoomSpeed
+  () => appPreferences.value.navigation.zoomSpeed,
+  () => appPreferences.value.navigation.scrubbyZoom
 )
 
 watch(isActivePane, (active) => {

@@ -1,22 +1,16 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, PlacementDestinationError } from '@open-pencil/core'
+import { PlacementDestinationError, type createEditor } from '@open-pencil/core'
 import { renderTree } from '@open-pencil/core/design-jsx'
 import { readSpecMarkdown } from '@open-pencil/core/specs'
 import { Component, ComponentSet, property, Text } from '@open-pencil/design-jsx'
 import { generatedFrameOwner } from '@open-pencil/scene-graph/generated'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
-
-/** Editors a test made, disposed after it so none stays subscribed to the shared font events. */
-const editors: ReturnType<typeof createEditor>[] = []
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-})
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 /** A spec in a new editor, its blocks drawn from `markdown`. */
 async function setup(markdown: string) {
-  const editor = createEditor()
-  editors.push(editor)
+  const editor = openTestEditor()
   const pageId = editor.graph.getPages()[0].id
   const spec = await editor.placeSpecMarkdown(pageId, { x: 0, y: 0 }, markdown)
   return { editor, spec }
@@ -34,8 +28,7 @@ async function recorded(editor: ReturnType<typeof createEditor>, specId: string)
 }
 
 test('a placed spec fails when another edit removes its destination as blocks are queued', async () => {
-  const editor = createEditor()
-  editors.push(editor)
+  const editor = openTestEditor()
   const graph = editor.graph
   const frame = graph.createNode('FRAME', editor.state.currentPageId)
   const destination = editor.capturePlacementDestination(frame.id)
@@ -58,8 +51,7 @@ test('a placed spec fails when another edit removes its destination as blocks ar
 test.each([false, true])(
   'a refused spec placement keeps a destination moved while it drew (outside edit: %s)',
   async (outside) => {
-    const editor = createEditor()
-    editors.push(editor)
+    const editor = openTestEditor()
     const graph = editor.graph
     const first = editor.state.currentPageId
     const second = graph.addPage('Second').id
@@ -87,8 +79,7 @@ test.each([false, true])(
 )
 
 test('a refused placement leaves a concurrent move as its own undo step', async () => {
-  const editor = createEditor()
-  editors.push(editor)
+  const editor = openTestEditor()
   const graph = editor.graph
   const first = editor.state.currentPageId
   const second = graph.addPage('Second').id
@@ -122,8 +113,7 @@ test('a refused placement leaves a concurrent move as its own undo step', async 
 test.each([false, true])(
   'a placed spec leaves a layer moved into it while it drew to the document (refused: %s)',
   async (refused) => {
-    const editor = createEditor()
-    editors.push(editor)
+    const editor = openTestEditor()
     const graph = editor.graph
     const page = editor.state.currentPageId
     const other = graph.createNode('RECTANGLE', page)
@@ -186,8 +176,7 @@ describe('a spec block records the Markdown Comark writes from its text', () => 
 
 /** A spec holding a Secondary button, in an editor that has the Button set. */
 async function buttonSpec() {
-  const editor = createEditor()
-  editors.push(editor)
+  const editor = openTestEditor()
   await renderTree(
     editor.graph,
     ComponentSet({

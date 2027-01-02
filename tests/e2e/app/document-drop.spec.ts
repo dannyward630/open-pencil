@@ -5,8 +5,7 @@ import type { Page } from '@playwright/test'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { allowAppBoot, expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { allowAppBoot, expect, test, openEditor } from '#tests/e2e/fixtures'
 import { layerDriver } from '#tests/helpers/canvas/layers'
 import { getUndoLabel } from '#tests/helpers/code-panel'
 import { holdPlacementRead } from '#tests/helpers/files/placement'
@@ -32,8 +31,7 @@ async function dropOnCanvas(page: Page, files: Array<{ name: string; bytes: numb
 }
 
 test('a document dropped on the canvas opens in a new tab', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('tabbar-tab') })
 
   const bytes = [...(await readFile(repoPath('tests/fixtures/circle-text.fig')))]
@@ -46,8 +44,7 @@ test('a document dropped on the canvas opens in a new tab', async ({ page }) => 
 test('a dropped file that is neither a document nor an image reports that it cannot open', async ({
   page
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('tabbar-tab') })
 
   await dropOnCanvas(page, [{ name: 'notes.txt', bytes: [...new TextEncoder().encode('hello')] }])
@@ -60,8 +57,7 @@ test('a dropped file that is neither a document nor an image reports that it can
 })
 
 test('a design token file dropped on the canvas opens the variables import', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const tokens = { color: { $type: 'color', brand: { $value: '#2563eb' } } }
 
   await dropOnCanvas(page, [
@@ -75,8 +71,7 @@ test('a design token file dropped on the canvas opens the variables import', asy
 })
 
 test('an SVG dropped on the canvas is placed, not opened as a document', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('tabbar-tab') })
   const tabName = (await tabs.getByRole('tab').first().textContent()) ?? ''
   const svg = '<svg width="20" height="20"><rect width="20" height="20" fill="#f00"/></svg>'
@@ -95,8 +90,7 @@ const CARD_PAGE =
 test('an HTML page dropped on the canvas is placed as layers, not opened as a document', async ({
   page
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('tabbar-tab') })
 
   await dropOnCanvas(page, [{ name: 'card.html', bytes: [...new TextEncoder().encode(CARD_PAGE)] }])
@@ -107,8 +101,7 @@ test('an HTML page dropped on the canvas is placed as layers, not opened as a do
 })
 
 test('File → Place… places an HTML page and an SVG in the open document', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('tabbar-tab') })
   const svg = '<svg width="20" height="20"><rect width="20" height="20" fill="#f00"/></svg>'
 
@@ -131,8 +124,7 @@ const QUEUED_SVG = '<svg width="20" height="20"><rect width="20" height="20" fil
 
 test('an SVG chosen with Place stays on its starting page while it loads', async ({ page }) => {
   allowAppBoot()
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const original = expectDefined(await currentPageName(page), 'starting page')
   const other = 'Other page'
   await addPages(page, [other])
@@ -186,8 +178,7 @@ for (const placement of [
     page
   }) => {
     allowAppBoot()
-    await page.goto('/?test')
-    await new CanvasHelper(page).waitForInit()
+    await openEditor(page)
     const original = expectDefined(await currentPageName(page))
     const other = 'Another page'
     await addPages(page, [other])
@@ -223,8 +214,7 @@ test('a dropped SVG reports when its selected destination was deleted during the
 }) => {
   allowAppBoot()
   await page.clock.install()
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const layers = layerDriver(() => page)
   const { frame } = await layers.frameWithChildren('Drop target', 0)
   await layers.select([frame])
