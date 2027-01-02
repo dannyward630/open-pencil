@@ -6,11 +6,12 @@
 
 use std::borrow::Cow;
 
-use open_pencil_fig::Document;
-use open_pencil_fig::expand::{Expansion, OccurrenceId};
+use open_pencil_fig::Blobs;
+use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::{GUID, NodeChange, Paint, StyleType};
 use open_pencil_fig::properties::{Properties, scaled_length, scaled_through};
 use serde::Serialize;
+use typed_index_collections::TiVec;
 
 use super::context::Context;
 use super::fields::{EffectProperty, Field, Target};
@@ -119,8 +120,7 @@ impl Context<'_> {
     /// The side a size binding's value is compared with: for a text on a path, its path's box's,
     /// which OpenPencil saves apart from the box it grew to the lettering (`boundSide`).
     fn bound_side(&self, record: &NodeChange, field: Field) -> f64 {
-        let path = self.blobs().and_then(|blobs| saved_path_box(record, blobs));
-        match path {
+        match saved_path_box(record, self.blobs) {
             Some(path) if field == Field::Width => path.width,
             Some(path) => path.height,
             None => saved_side(record, field),
@@ -389,17 +389,16 @@ fn shown_color(paint: &Paint, color: Color) -> Option<BoundValue> {
         })
 }
 
-/// What each layer of an expansion takes from the variables bound on it, in the modes it is in, by
-/// occurrence, as the reader's document binding passes give it.
+/// What each layer of an expansion takes from the variables bound on it, in the modes it is in, as
+/// the reader's document binding passes give it. `blobs` are the document's.
 pub fn bound_values(
-    document: &Document,
-    expansion: &Expansion<'_>,
     properties: &Properties<'_>,
     variables: &Variables,
-) -> open_pencil_fig::Result<Vec<LayerValues>> {
-    let layers = layers(document, expansion, properties)?;
-    let passes = Context::new(document, variables, properties, layers);
-    let occurrences = expansion.occurrences.keys();
+    blobs: &Blobs<'_>,
+) -> open_pencil_fig::Result<TiVec<OccurrenceId, LayerValues>> {
+    let layers = layers(properties)?;
+    let passes = Context::new(properties.records(), variables, blobs, layers);
+    let occurrences = properties.expansion().occurrences.keys();
     let values = occurrences.map(|occurrence| {
         let mut bound = LayerValues {
             occurrence,
